@@ -14,7 +14,7 @@ Phase 1: native foundation and authentication. This commit creates the Android s
 - Jetpack Compose and Material 3
 - Android Gradle Plugin 9.5.0
 - Gradle 9.6.0
-- JDK 17; compile and target SDK 37; minimum SDK 26
+- JDK 17; compile and target SDK 36; minimum SDK 26
 - GitHub Actions for lint, tests, and debug APK builds
 
 ## Identity
