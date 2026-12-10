@@ -3,55 +3,261 @@ package com.joesync.radar
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.joesync.radar.auth.AuthUiState
+import com.joesync.radar.auth.AuthViewModel
+import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 
 class MainActivity : ComponentActivity() {
+    private val authViewModel: AuthViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { JoeSyncRadarApp() }
+        setContent {
+            var darkMode by rememberSaveable { mutableStateOf(false) }
+            val state by authViewModel.uiState.collectAsStateWithLifecycle()
+            JoeSyncRadarTheme(darkTheme = darkMode) {
+                JoeSyncRadarRoot(
+                    state = state,
+                    darkMode = darkMode,
+                    onToggleTheme = { darkMode = !darkMode },
+                    onSignIn = authViewModel::signIn,
+                    onSignUp = authViewModel::signUp,
+                    onVerify = authViewModel::verifyEmail,
+                    onSelectSignUp = authViewModel::selectSignUp,
+                    onSignOut = authViewModel::signOut
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun JoeSyncRadarApp() {
-    MaterialTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+private fun JoeSyncRadarRoot(
+    state: AuthUiState,
+    darkMode: Boolean,
+    onToggleTheme: () -> Unit,
+    onSignIn: (String, String) -> Unit,
+    onSignUp: (String, String) -> Unit,
+    onVerify: (String) -> Unit,
+    onSelectSignUp: (Boolean) -> Unit,
+    onSignOut: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "JoeSync Radar",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Discover. Qualify. Pursue.",
-                    modifier = Modifier.padding(top = 8.dp),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = "Native Android foundation",
-                    modifier = Modifier.padding(top = 24.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            TextButton(onClick = onToggleTheme, modifier = Modifier.align(Alignment.End)) {
+                Text(if (darkMode) "Switch to light mode" else "Switch to dark mode")
+            }
+            Spacer(Modifier.height(28.dp))
+            BrandHeader()
+            Spacer(Modifier.height(32.dp))
+            when {
+                !state.initialized -> LoadingPanel()
+                state.signedIn -> SignedInPanel(onSignOut)
+                else -> AuthPanel(
+                    state = state,
+                    onSignIn = onSignIn,
+                    onSignUp = onSignUp,
+                    onVerify = onVerify,
+                    onSelectSignUp = onSelectSignUp
                 )
             }
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = "OPPORTUNITY INTELLIGENCE",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
+    }
+}
+
+@Composable
+private fun BrandHeader() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "JOESYNC",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "Radar",
+            style = MaterialTheme.typography.displaySmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Text(
+            text = "Discover. Qualify. Pursue.",
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun LoadingPanel() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(220.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun SignedInPanel(onSignOut: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text("You're signed in", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text("Your JoeSync Radar workspace is ready.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+            Text("Sign out")
+        }
+    }
+}
+
+@Composable
+private fun AuthPanel(
+    state: AuthUiState,
+    onSignIn: (String, String) -> Unit,
+    onSignUp: (String, String) -> Unit,
+    onVerify: (String) -> Unit,
+    onSelectSignUp: (Boolean) -> Unit
+) {
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = if (state.verificationPending) "Verify your email" else if (state.isSignUp) "Create your account" else "Welcome back",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = if (state.verificationPending) "Enter the code we sent to $email." else "Sign in to continue to your opportunities.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (state.verificationPending) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Email verification code") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            Button(
+                onClick = { onVerify(code) },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !state.submitting
+            ) {
+                Text(if (state.submitting) "Verifying…" else "Verify email")
+            }
+        } else {
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Email address") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+            )
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+            Button(
+                onClick = { if (state.isSignUp) onSignUp(email, password) else onSignIn(email, password) },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !state.submitting,
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(
+                    when {
+                        state.submitting -> "Please wait…"
+                        state.isSignUp -> "Create account"
+                        else -> "Sign in"
+                    }
+                )
+            }
+            TextButton(
+                onClick = { onSelectSignUp(!state.isSignUp) },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                enabled = !state.submitting
+            ) {
+                Text(if (state.isSignUp) "Already have an account? Sign in" else "New to JoeSync Radar? Create an account")
+            }
+        }
+
+        state.message?.let {
+            Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        }
+        state.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(
+            text = "Your account is secured by Clerk.",
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

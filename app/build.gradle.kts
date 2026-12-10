@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val clerkPublishableKey = providers.gradleProperty("CLERK_PUBLISHABLE_KEY")
+    .orElse("pk_test_bGVuaWVudC1idWxsZnJvZy0xNjE1LmNsZXJrLmFjY291bnRzLmRldiQ")
+    .get()
+
 android {
     namespace = "com.joesync.radar"
     compileSdk = 36
@@ -18,6 +22,16 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField("String", "CLERK_PUBLISHABLE_KEY", "\"$clerkPublishableKey\"")
+        }
+        release {
+            buildConfigField("String", "CLERK_PUBLISHABLE_KEY", "\"$clerkPublishableKey\"")
+        }
     }
 
     compileOptions {
@@ -33,6 +47,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.clerk.android.api)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
