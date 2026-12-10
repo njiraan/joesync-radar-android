@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.clerk.api.Clerk
 import com.clerk.api.auth.types.VerificationType
+import com.clerk.api.network.serialization.errorMessage
 import com.clerk.api.network.serialization.flatMap
 import com.clerk.api.network.serialization.onFailure
 import com.clerk.api.network.serialization.onSuccess
@@ -56,7 +57,7 @@ class AuthViewModel : ViewModel() {
                 _uiState.update { it.copy(submitting = false, signedIn = true, message = "You're signed in.") }
             }.onFailure { failure ->
                 _uiState.update {
-                    it.copy(submitting = false, error = failure.message ?: "Sign-in failed. Check your details and try again.")
+                    it.copy(submitting = false, error = failure.errorMessage.ifBlank { "Sign-in failed. Check your details and try again.") }
                 }
             }
         }
@@ -77,7 +78,7 @@ class AuthViewModel : ViewModel() {
                 }
             }.onFailure { failure ->
                 _uiState.update {
-                    it.copy(submitting = false, error = failure.message ?: "We couldn't create your account. Please try again.")
+                    it.copy(submitting = false, error = failure.errorMessage.ifBlank { "We couldn't create your account. Please try again.") }
                 }
             }
         }
@@ -100,7 +101,7 @@ class AuthViewModel : ViewModel() {
                     _uiState.update { it.copy(submitting = false, signedIn = true, verificationPending = false, message = "Email verified. Welcome to JoeSync Radar.") }
                 }.onFailure { failure ->
                     _uiState.update {
-                        it.copy(submitting = false, error = failure.message ?: "That code couldn't be verified. Check it and try again.")
+                        it.copy(submitting = false, error = failure.errorMessage.ifBlank { "That code couldn't be verified. Check it and try again.") }
                     }
                 }
         }
@@ -113,7 +114,7 @@ class AuthViewModel : ViewModel() {
                 .onSuccess { _uiState.update { AuthUiState(initialized = true) } }
                 .onFailure { failure ->
                     _uiState.update {
-                        it.copy(submitting = false, error = failure.message ?: "Sign-out failed. Please try again.")
+                        it.copy(submitting = false, error = failure.errorMessage.ifBlank { "Sign-out failed. Please try again.") }
                     }
                 }
         }
