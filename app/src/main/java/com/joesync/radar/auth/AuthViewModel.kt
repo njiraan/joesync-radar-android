@@ -57,7 +57,7 @@ class AuthViewModel : ViewModel() {
                 _uiState.update { it.copy(submitting = false, signedIn = true, message = "You're signed in.") }
             }.onFailure { failure ->
                 _uiState.update {
-                    it.copy(submitting = false, error = failure.errorMessage.ifBlank { "Sign-in failed. Check your details and try again.") }
+                    it.copy(submitting = false, error = failure.errorMessage }
                 }
             }
         }
@@ -78,7 +78,7 @@ class AuthViewModel : ViewModel() {
                 }
             }.onFailure { failure ->
                 _uiState.update {
-                    it.copy(submitting = false, error = failure.errorMessage.ifBlank { "We couldn't create your account. Please try again.") }
+                    it.copy(submitting = false, error = failure.errorMessage }
                 }
             }
         }
@@ -101,7 +101,7 @@ class AuthViewModel : ViewModel() {
                     _uiState.update { it.copy(submitting = false, signedIn = true, verificationPending = false, message = "Email verified. Welcome to JoeSync Radar.") }
                 }.onFailure { failure ->
                     _uiState.update {
-                        it.copy(submitting = false, error = failure.errorMessage.ifBlank { "That code couldn't be verified. Check it and try again.") }
+                        it.copy(submitting = false, error = failure.errorMessage }
                     }
                 }
         }
@@ -114,7 +114,7 @@ class AuthViewModel : ViewModel() {
                 .onSuccess { _uiState.update { AuthUiState(initialized = true) } }
                 .onFailure { failure ->
                     _uiState.update {
-                        it.copy(submitting = false, error = failure.errorMessage.ifBlank { "Sign-out failed. Please try again.") }
+                        it.copy(submitting = false, error = failure.errorMessage }
                     }
                 }
         }
