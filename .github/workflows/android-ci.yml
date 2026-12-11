@@ -54,7 +54,9 @@ jobs:
             ./gradlew connectedDebugAndroidTest
             mkdir -p screenshot-artifacts
             adb exec-out run-as com.joesync.radar cat files/sources-preview.png > screenshot-artifacts/sources-preview.png
+            adb exec-out run-as com.joesync.radar cat files/query-library-preview.png > screenshot-artifacts/query-library-preview.png
             test -s screenshot-artifacts/sources-preview.png
+            test -s screenshot-artifacts/query-library-preview.png
 
       - name: Upload UI preview screenshots
         uses: actions/upload-artifact@v4
