@@ -89,7 +89,7 @@ async function verifyClerkSession(token: string): Promise<{ userId: string }> {
     .map((value) => value.trim())
     .filter(Boolean);
 
-  if (!issuer || !issuer.startsWith("https://") || allowedParties.length === 0) {
+  if (!issuer || !issuer.startsWith("https://")) {
     throw new Error("CLERK_AUTH_NOT_CONFIGURED");
   }
 
@@ -106,8 +106,10 @@ async function verifyClerkSession(token: string): Promise<{ userId: string }> {
     typeof payload.sid !== "string" ||
     !CLERK_SESSION_ID.test(payload.sid) ||
     payload.iss !== issuer ||
-    typeof payload.azp !== "string" ||
-    !allowedParties.includes(payload.azp) ||
+    (payload.azp !== undefined &&
+      (typeof payload.azp !== "string" ||
+        allowedParties.length === 0 ||
+        !allowedParties.includes(payload.azp))) ||
     typeof payload.exp !== "number" ||
     payload.exp <= now ||
     (typeof payload.nbf === "number" && payload.nbf > now) ||
