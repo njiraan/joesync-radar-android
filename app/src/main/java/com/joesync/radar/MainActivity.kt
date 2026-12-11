@@ -132,10 +132,10 @@ class MainActivity : ComponentActivity() {
                     onExecuteApprovedSearch = chatViewModel::executeApprovedSearch,
                     onCollectSearchResults = chatViewModel::collectSearchResults,
                     onOpenSources = { activePage = "sources" },
-                    onBackFromSources = { activePage = "chat" },
+                    onBackFromSources = { activePage = "dashboard" },
                     onRefreshSources = sourcesViewModel::load,
                     onOpenQueries = { activePage = "queries" },
-                    onBackFromQueries = { activePage = "chat" },
+                    onBackFromQueries = { activePage = "dashboard" },
                     onRefreshQueries = queryLibraryViewModel::load,
                     onCreateQuery = queryLibraryViewModel::create,
                     onSetQueryActive = queryLibraryViewModel::setActive,
@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun JoeSyncRadarRoot(
+internal fun JoeSyncRadarRoot(
     state: AuthUiState,
     dashboardState: RadarDashboardUiState,
     onboardingState: WorkspaceOnboardingUiState,
