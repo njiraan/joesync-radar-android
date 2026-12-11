@@ -90,7 +90,7 @@ fun JobChatPanel(
                 MessageBubble(message)
             }
 
-            if (state.isSending || state.isPreparing || state.isApproving ||
+            if (state.isLoadingHistory || state.isSending || state.isPreparing || state.isApproving ||
                 state.isExecuting || state.isCollecting) {
                 item {
                     Row(
@@ -101,6 +101,7 @@ fun JobChatPanel(
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         Text(
                             text = when {
+                                state.isLoadingHistory -> "Restoring your previous conversation…"
                                 state.isSending -> "Thinking…"
                                 state.isPreparing -> "Validating live actor schemas…"
                                 state.isApproving -> "Recording cost approval…"
@@ -243,7 +244,7 @@ fun JobChatPanel(
 
         ChatComposer(
             value = state.draft,
-            enabled = !state.isSending && !state.isPreparing && !state.isApproving &&
+            enabled = !state.isLoadingHistory && !state.isSending && !state.isPreparing && !state.isApproving &&
                 !state.isExecuting && !state.isCollecting,
             onValueChange = onDraftChange,
             onSend = onSend
