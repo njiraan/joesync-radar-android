@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.joesync.radar.auth.AuthUiState
@@ -82,8 +81,8 @@ private fun JoeSyncRadarRoot(
     dashboardState: RadarDashboardUiState,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
-    onSignIn: (String, String) -> Unit,
-    onSignUp: (String, String) -> Unit,
+    onSignIn: (String) -> Unit,
+    onSignUp: (String) -> Unit,
     onVerify: (String) -> Unit,
     onSelectSignUp: (Boolean) -> Unit,
     onSignOut: () -> Unit,
@@ -170,13 +169,12 @@ private fun LoadingPanel() {
 @Composable
 private fun AuthPanel(
     state: AuthUiState,
-    onSignIn: (String, String) -> Unit,
-    onSignUp: (String, String) -> Unit,
+    onSignIn: (String) -> Unit,
+    onSignUp: (String) -> Unit,
     onVerify: (String) -> Unit,
     onSelectSignUp: (Boolean) -> Unit
 ) {
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
 
     Column(
@@ -184,12 +182,12 @@ private fun AuthPanel(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = if (state.verificationPending) "Verify your email" else if (state.isSignUp) "Create your account" else "Welcome back",
+            text = if (state.verificationPending) "Check your email" else if (state.isSignUp) "Create your account" else "Welcome back",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = if (state.verificationPending) "Enter the code we sent to $email." else "Sign in to continue to your opportunities.",
+            text = if (state.verificationPending) "Enter the one-time code we sent to $email." else "Sign in securely with an email verification code.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
@@ -207,7 +205,7 @@ private fun AuthPanel(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !state.submitting
             ) {
-                Text(if (state.submitting) "Verifying…" else "Verify email")
+                Text(if (state.submitting) "Verifying…" else "Verify code")
             }
         } else {
             OutlinedTextField(
@@ -218,17 +216,8 @@ private fun AuthPanel(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
             )
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Password") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-            )
             Button(
-                onClick = { if (state.isSignUp) onSignUp(email, password) else onSignIn(email, password) },
+                onClick = { if (state.isSignUp) onSignUp(email) else onSignIn(email) },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !state.submitting,
                 shape = RoundedCornerShape(14.dp)
@@ -237,7 +226,7 @@ private fun AuthPanel(
                     when {
                         state.submitting -> "Please wait…"
                         state.isSignUp -> "Create account"
-                        else -> "Sign in"
+                        else -> "Send sign-in code"
                     }
                 )
             }
