@@ -4,9 +4,25 @@
 
 Native Android opportunity-intelligence application. Users install and open the APK; they do not visit a hosted website. The existing JS-01 repository remains the reference for product workflows and backend behavior while capabilities are migrated.
 
-## Current status
+## Product experience
 
-Phase 1 is in progress. The native Kotlin/Compose app includes Clerk sign-in/sign-up/email verification, a Clerk-session-backed Supabase client, first-time workspace bootstrap through a Supabase Edge Function, and a live workspace metrics dashboard. Remaining acceptance work includes CI/build verification, real-device authentication, live RLS authorization, and multi-account isolation tests.
+The signed-in home screen is a conversational AI job-search assistant. Users describe the work they want, the assistant clarifies missing details, creates a structured search plan, and checks discovery-source readiness. Paid discovery requires a separate, explicit cost approval and execution action. Users save opportunities, review application drafts, send applications manually, and track outcomes themselves.
+
+Initial discovery sources include X, LinkedIn, Reddit, Facebook, Instagram, Indeed, Glassdoor, Upwork and PANIX Remote. The source registry determines actual readiness; a source is never presented as working merely because it is listed.
+
+See [docs/product-experience.md](docs/product-experience.md) for the product workflow and delivery sequence.
+
+## Current implementation
+
+- Clerk sign-in/sign-up/email verification and session handling.
+- Supabase Kotlin client authenticated with the active Clerk session JWT.
+- First-time workspace provisioning through the existing Supabase Edge Function.
+- Chat-first Compose home screen connected to the deployed `job-assistant` function.
+- Structured search-session creation and read-only source preparation through `job-discovery`.
+- Source readiness cards with blockers and maximum run-cost information.
+- Existing workspace overview, discovery-source registry and query library retained as supporting tools.
+
+The current chat flow does not yet execute paid actor runs or display collected job results. The separate approval, execution, collection, saved-job and application-tracking screens remain subsequent milestones. Android CI and real-device authentication/RLS isolation still require verification.
 
 ## Stack
 
