@@ -24,6 +24,7 @@ fun DashboardPanel(
     state: RadarDashboardUiState,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenChat: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenQueries: () -> Unit
 ) {
@@ -41,6 +42,14 @@ fun DashboardPanel(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        Button(
+            onClick = onOpenChat,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Back to AI job assistant")
+        }
 
         if (state.isLoading) {
             Row(
