@@ -3,6 +3,8 @@ package com.joesync.radar.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.joesync.radar.data.SupabaseClientProvider
+import io.github.jan.supabase.functions.functions
+import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Count
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
