@@ -187,7 +187,9 @@ class QueryLibraryViewModel : ViewModel() {
             try {
                 withContext(Dispatchers.IO) {
                     val selectedSource = _uiState.value.sources.firstOrNull {
-                        it.actorId == query.platform || it.name == query.platform
+                        query.category.startsWith("Job:") &&
+                            query.countryCode in it.countries &&
+                            (it.actorId == query.platform || it.name == query.platform)
                     }
                     val platform = selectedSource?.platform ?: "Unassigned"
                     val keywords = query.keywords
@@ -213,8 +215,10 @@ class QueryLibraryViewModel : ViewModel() {
                         put("is_active", false)
                         put("is_ai_suggested", false)
                         put("approval_status", "pending")
-                        put("apify_actor_id", selectedSource?.actorId)
-                        put("actor_id", selectedSource?.actorId)
+                        selectedSource?.let { source ->
+                            put("apify_actor_id", source.actorId)
+                            put("actor_id", source.actorId)
+                        }
                         put("service_category", "Unassigned")
                         put("notes", "Created in the JoeSync Radar Query Library. Manual review required; no search is started automatically.")
                     }
