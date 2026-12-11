@@ -55,8 +55,10 @@ jobs:
           script: |
             ./gradlew connectedDebugAndroidTest
             mkdir -p screenshot-artifacts
+            adb exec-out run-as com.joesync.radar cat files/chat-preview.png > screenshot-artifacts/chat-preview.png
             adb exec-out run-as com.joesync.radar cat files/sources-preview.png > screenshot-artifacts/sources-preview.png
             adb exec-out run-as com.joesync.radar cat files/query-library-preview.png > screenshot-artifacts/query-library-preview.png
+            test -s screenshot-artifacts/chat-preview.png
             test -s screenshot-artifacts/sources-preview.png
             test -s screenshot-artifacts/query-library-preview.png
 
