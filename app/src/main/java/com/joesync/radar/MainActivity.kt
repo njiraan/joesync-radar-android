@@ -90,6 +90,13 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.signedIn, onboardingState.completed) {
                 if (state.signedIn && onboardingState.completed) dashboardViewModel.refresh()
             }
+
+            LaunchedEffect(state.signedIn, onboardingState.completed) {
+                if (state.signedIn && onboardingState.completed) {
+                    chatViewModel.loadLatestConversation()
+                }
+                if (!state.signedIn) chatViewModel.clearSession()
+            }
             LaunchedEffect(state.signedIn, activePage) {
                 if (state.signedIn && activePage == "sources") sourcesViewModel.load()
                 if (state.signedIn && activePage == "queries") queryLibraryViewModel.load()
