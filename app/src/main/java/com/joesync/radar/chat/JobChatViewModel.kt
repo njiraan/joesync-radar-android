@@ -51,6 +51,7 @@ data class JobChatUiState(
     ),
     val draft: String = "",
     val isSending: Boolean = false,
+    val isLoadingHistory: Boolean = false,
     val isPreparing: Boolean = false,
     val isApproving: Boolean = false,
     val isExecuting: Boolean = false,
@@ -79,6 +80,45 @@ data class JobChatUiState(
 class JobChatViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(JobChatUiState())
     val uiState = _uiState.asStateFlow()
+    private val conversationRepository = JobConversationRepository()
+    private var historyLoadAttempted = false
+
+    fun loadLatestConversation(force: Boolean = false) {
+        if (historyLoadAttempted && !force) return
+        historyLoadAttempted = true
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingHistory = true, error = null)
+            try {
+                val conversation = withContext(Dispatchers.IO) {
+                    conversationRepository.loadLatestConversation()
+                }
+                _uiState.value = if (conversation == null) {
+                    JobChatUiState(isLoadingHistory = false)
+                } else {
+                    JobChatUiState(
+                        messages = conversation.messages.ifEmpty {
+                            JobChatUiState().messages
+                        },
+                        conversationId = conversation.id,
+                        isLoadingHistory = false
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                historyLoadAttempted = false
+                _uiState.value = _uiState.value.copy(
+                    isLoadingHistory = false,
+                    error = "I couldn't restore your previous conversation. Check your connection and retry."
+                )
+            }
+        }
+    }
+
+    fun clearSession() {
+        historyLoadAttempted = false
+        _uiState.value = JobChatUiState()
+    }
 
     fun updateDraft(value: String) {
         _uiState.value = _uiState.value.copy(draft = value, error = null)
@@ -162,9 +202,18 @@ class JobChatViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                // The Edge Function saves the user message before contacting the AI provider.
+                // Recover the server-created conversation ID if the provider call fails.
+                val recovered = runCatching {
+                    withContext(Dispatchers.IO) {
+                        conversationRepository.loadLatestConversation()
+                    }
+                }.getOrNull()
                 _uiState.value = _uiState.value.copy(
+                    messages = recovered?.messages?.takeIf { it.isNotEmpty() } ?: _uiState.value.messages,
+                    conversationId = recovered?.id ?: current.conversationId,
                     isSending = false,
-                    error = "I couldn't reach the job assistant. Check your connection and try again."
+                    error = "I couldn't reach the job assistant. Your message may have been saved; retry safely."
                 )
             }
         }
