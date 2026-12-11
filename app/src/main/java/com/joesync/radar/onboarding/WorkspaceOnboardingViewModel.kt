@@ -178,7 +178,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
     private fun validate(form: WorkspaceOnboardingForm): String? = when {
         form.profession.isBlank() -> "Enter your role or profession."
         form.industry.isBlank() -> "Enter the industry you want Radar to focus on."
-        form.businessDescription.isBlank() -> "Describe the business or service you provide."
+        form.businessDescription.isBlank() -> "Describe your company, role or investment thesis."
         form.targetAudience.isBlank() -> "Describe the businesses or people you want to find."
         form.problemsToDetect.toEntries().isEmpty() -> "Add at least one business problem Radar should detect."
         form.buyingSignals.toEntries().isEmpty() -> "Add at least one buying signal."
