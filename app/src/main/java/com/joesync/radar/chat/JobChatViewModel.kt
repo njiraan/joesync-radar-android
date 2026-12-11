@@ -201,7 +201,7 @@ class JobChatViewModel : ViewModel() {
             }
             val ready = response.int("sources_ready_for_approval") ?: 0
             val blocked = response.int("sources_blocked") ?: 0
-            val total = response.double("approval_preview.total_cap_usd") ?: 0.0
+            val total = response.doublePath("approval_preview.total_cap_usd") ?: 0.0
             _uiState.value = _uiState.value.copy(
                 isPreparing = false,
                 sources = sources,
@@ -369,7 +369,7 @@ private fun JsonObject.int(key: String): Int? =
 private fun JsonObject.double(key: String): Double? =
     this[key]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
 
-private fun JsonObject.double(path: String): Double? =
+private fun JsonObject.doublePath(path: String): Double? =
     path.split(".").fold(this as JsonElement?) { current, key ->
         (current as? JsonObject)?.get(key)
     }?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
