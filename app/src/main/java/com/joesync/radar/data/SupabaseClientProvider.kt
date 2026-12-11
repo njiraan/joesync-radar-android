@@ -2,9 +2,10 @@ package com.joesync.radar.data
 
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
+import com.clerk.api.network.serialization.errorMessage
+import com.joesync.radar.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
-import com.joesync.radar.BuildConfig
 
 /**
  * Supabase Data API client authenticated with the active Clerk session.
@@ -29,10 +30,7 @@ object SupabaseClientProvider {
                     when (val tokenResult = Clerk.auth.getToken()) {
                         is ClerkResult.Success -> tokenResult.value
                         is ClerkResult.Failure -> throw tokenResult.throwable
-                            ?: IllegalStateException(
-                                tokenResult.error?.firstOrNull()?.message
-                                    ?: "Unable to retrieve the active Clerk session token."
-                            )
+                            ?: IllegalStateException(tokenResult.errorMessage)
                     }
                 }
             }
