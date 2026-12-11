@@ -23,7 +23,8 @@ import androidx.compose.ui.unit.dp
 fun DashboardPanel(
     state: RadarDashboardUiState,
     onRefresh: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onOpenSources: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -68,6 +69,14 @@ fun DashboardPanel(
             shape = RoundedCornerShape(14.dp)
         ) {
             Text(if (state.isLoading) "Refreshing…" else "Refresh dashboard")
+        }
+
+        OutlinedButton(
+            onClick = onOpenSources,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Discovery sources")
         }
 
         OutlinedButton(
