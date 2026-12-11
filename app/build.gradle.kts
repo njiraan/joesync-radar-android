@@ -15,7 +15,7 @@ val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY"
 
 android {
     namespace = "com.joesync.radar"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.joesync.radar"
