@@ -6,7 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val ColorTextDark = Color(0xFF1C2700)
+private val ColorTextDark = Color(0xFF2A2112)
 
 private val LightColors = lightColorScheme(
     primary = DeepGreen,
