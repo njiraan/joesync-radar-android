@@ -1,0 +1,296 @@
+package com.joesync.radar.queries
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.joesync.radar.data.SupabaseClientProvider
+import io.github.jan.supabase.postgrest.from
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.UUID
+
+data class QueryCountry(val code: String, val name: String)
+
+data class QuerySourceOption(
+    val actorId: String,
+    val name: String,
+    val platform: String,
+    val purpose: String,
+    val countries: List<String>
+)
+
+data class SavedSearchQuery(
+    val id: String,
+    val name: String,
+    val category: String,
+    val platform: String,
+    val searchPhrase: String,
+    val keywords: List<String>,
+    val countryCode: String,
+    val countryName: String,
+    val maxResults: Int,
+    val priority: String,
+    val isActive: Boolean,
+    val approvalStatus: String
+)
+
+data class NewSearchQuery(
+    val name: String,
+    val category: String,
+    val platform: String,
+    val searchPhrase: String,
+    val keywords: String,
+    val countryCode: String,
+    val maxResults: Int,
+    val priority: String
+)
+
+data class QueryLibraryUiState(
+    val isLoading: Boolean = false,
+    val isSaving: Boolean = false,
+    val queries: List<SavedSearchQuery> = emptyList(),
+    val countries: List<QueryCountry> = emptyList(),
+    val sources: List<QuerySourceOption> = emptyList(),
+    val error: String? = null,
+    val message: String? = null
+)
+
+class QueryLibraryViewModel : ViewModel() {
+    private val _uiState = MutableStateFlow(QueryLibraryUiState())
+    val uiState = _uiState.asStateFlow()
+    private var workspaceId: String? = null
+
+    fun load() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, message = null)
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    val memberships = SupabaseClientProvider.client
+                        .from("workspace_members")
+                        .select()
+                        .decodeList<JsonObject>()
+                    val id = memberships.firstOrNull()
+                        ?.get("workspace_id")?.jsonPrimitive?.contentOrNull
+                        ?: throw IllegalStateException("No workspace is linked to this account.")
+                    workspaceId = id
+
+                    val queryRows = SupabaseClientProvider.client
+                        .from("search_queries")
+                        .select {
+                            filter { eq("workspace_id", id) }
+                        }
+                        .decodeList<JsonObject>()
+
+                    val countryRows = SupabaseClientProvider.client
+                        .from("market_countries")
+                        .select {
+                            filter { eq("is_enabled", true) }
+                        }
+                        .decodeList<JsonObject>()
+
+                    val sourceRows = SupabaseClientProvider.client
+                        .from("apify_actor_registry")
+                        .select {
+                            filter { eq("is_enabled", true) }
+                        }
+                        .decodeList<JsonObject>()
+
+                    val countries = countryRows.mapNotNull { row ->
+                        val code = row.value("code")
+                        val name = row.value("name")
+                        if (code.isBlank() || name.isBlank()) null else QueryCountry(code, name)
+                    }.sortedBy { it.name }
+
+                    val sources = sourceRows.mapNotNull { row ->
+                        val actorId = row.value("apify_actor_id")
+                        if (actorId.isBlank()) null else QuerySourceOption(
+                            actorId = actorId,
+                            name = row.value("actor_name").ifBlank { actorId },
+                            platform = row.value("platform"),
+                            purpose = row.value("purpose"),
+                            countries = row.arrayValue("supported_countries")
+                        )
+                    }.sortedBy { it.platform }
+
+                    val countryNames = countries.associate { it.code to it.name }
+                    val queries = queryRows.mapNotNull { row ->
+                        val idValue = row.value("id")
+                        if (idValue.isBlank()) null else SavedSearchQuery(
+                            id = idValue,
+                            name = row.value("query_name").ifBlank {
+                                row.value("name").ifBlank { row.value("query_code") }
+                            },
+                            category = row.value("category"),
+                            platform = row.value("platform"),
+                            searchPhrase = row.value("search_phrase"),
+                            keywords = row.arrayValue("keywords"),
+                            countryCode = row.value("country_code"),
+                            countryName = countryNames[row.value("country_code")]
+                                ?: row.value("location"),
+                            maxResults = row.value("max_results").toIntOrNull() ?: 25,
+                            priority = row.value("priority").ifBlank { "medium" },
+                            isActive = row.value("is_active").toBooleanStrictOrNull() ?: false,
+                            approvalStatus = row.value("approval_status").ifBlank { "pending" }
+                        )
+                    }.sortedBy { it.name.lowercase() }
+
+                    Triple(queries, countries, sources)
+                }
+
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    queries = loaded.first,
+                    countries = loaded.second,
+                    sources = loaded.third,
+                    error = null
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = "Unable to load your Query Library. Check your connection and workspace access, then refresh."
+                )
+            }
+        }
+    }
+
+    fun create(query: NewSearchQuery) {
+        val id = workspaceId
+        if (id.isNullOrBlank()) {
+            _uiState.value = _uiState.value.copy(error = "Workspace context is missing. Refresh the Query Library.")
+            return
+        }
+        val cleanName = query.name.trim()
+        val cleanPhrase = query.searchPhrase.trim()
+        if (cleanName.isBlank() || cleanPhrase.isBlank() || query.category.isBlank() || query.countryCode.isBlank()) {
+            _uiState.value = _uiState.value.copy(error = "Add a query name, category, search phrase and target country.")
+            return
+        }
+        val country = _uiState.value.countries.firstOrNull { it.code == query.countryCode }
+        if (country == null) {
+            _uiState.value = _uiState.value.copy(error = "Select one of the enabled target countries.")
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSaving = true, error = null, message = null)
+            try {
+                withContext(Dispatchers.IO) {
+                    val selectedSource = _uiState.value.sources.firstOrNull {
+                        it.actorId == query.platform || it.name == query.platform
+                    }
+                    val platform = selectedSource?.platform ?: "Unassigned"
+                    val keywords = query.keywords
+                        .split(",", "\n", ";")
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+
+                    val payload = buildJsonObject {
+                        put("query_code", "JSQ-${UUID.randomUUID().toString().take(8).uppercase()}")
+                        put("name", cleanName)
+                        put("query_name", cleanName)
+                        put("category", query.category)
+                        put("platform", platform)
+                        put("keywords", JsonArray(keywords.map(::JsonPrimitive)))
+                        put("search_phrase", cleanPhrase)
+                        put("country_code", country.code)
+                        put("location", country.name)
+                        put("target_countries", JsonArray(listOf(JsonPrimitive(country.code))))
+                        put("max_results", query.maxResults.coerceIn(1, 2000))
+                        put("priority", query.priority)
+                        put("frequency", "manual")
+                        put("is_active", false)
+                        put("is_ai_suggested", false)
+                        put("approval_status", "pending")
+                        put("apify_actor_id", selectedSource?.actorId)
+                        put("actor_id", selectedSource?.actorId)
+                        put("service_category", "Unassigned")
+                        put("notes", "Created in the JoeSync Radar Query Library. Manual review required; no search is started automatically.")
+                    }
+
+                    // The database trigger assigns workspace_id from the verified Clerk identity.
+                    // Do not accept or send a client-supplied tenant identifier on INSERT.
+                    SupabaseClientProvider.client.from("search_queries").insert(payload)
+                }
+                load()
+                _uiState.value = _uiState.value.copy(
+                    isSaving = false,
+                    message = "Query saved as an inactive draft. No search was started."
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isSaving = false,
+                    error = "The query could not be saved. Check the fields and workspace permissions, then try again."
+                )
+            }
+        }
+    }
+
+    fun setActive(queryId: String, active: Boolean) {
+        val id = workspaceId ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    SupabaseClientProvider.client.from("search_queries").update({
+                        set("is_active", active)
+                    }) {
+                        filter {
+                            eq("id", queryId)
+                            eq("workspace_id", id)
+                        }
+                    }
+                }
+                load()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = "Unable to update this query. Refresh and try again."
+                )
+            }
+        }
+    }
+
+    fun delete(queryId: String) {
+        val id = workspaceId ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    SupabaseClientProvider.client.from("search_queries").delete {
+                        filter {
+                            eq("id", queryId)
+                            eq("workspace_id", id)
+                        }
+                    }
+                }
+                load()
+                _uiState.value = _uiState.value.copy(message = "Query deleted.")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = "Unable to delete this query. Refresh and try again."
+                )
+            }
+        }
+    }
+
+    private fun JsonObject.value(key: String): String =
+        this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+    private fun JsonObject.arrayValue(key: String): List<String> =
+        (this[key] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
+}
