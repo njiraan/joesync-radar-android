@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.from
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -87,6 +88,8 @@ class WorkspaceOnboardingViewModel : ViewModel() {
                     completed = !completedAt.isNullOrBlank(),
                     form = profile.toForm()
                 )
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -97,7 +100,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
         }
     }
 
-    fun save(onSaved: () -> Unit) {
+    fun save() {
         val form = _uiState.value.form
         val validationError = validate(form)
         if (validationError != null) {
@@ -160,7 +163,8 @@ class WorkspaceOnboardingViewModel : ViewModel() {
                     completed = true,
                     error = null
                 )
-                onSaved()
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
@@ -176,7 +180,6 @@ class WorkspaceOnboardingViewModel : ViewModel() {
         form.industry.isBlank() -> "Enter the industry you want Radar to focus on."
         form.businessDescription.isBlank() -> "Describe the business or service you provide."
         form.targetAudience.isBlank() -> "Describe the businesses or people you want to find."
-        form.targetCompanySize.isBlank() -> "Enter your preferred company size."
         form.problemsToDetect.toEntries().isEmpty() -> "Add at least one business problem Radar should detect."
         form.buyingSignals.toEntries().isEmpty() -> "Add at least one buying signal."
         form.targetCountries.toEntries().isEmpty() -> "Add at least one target country."
