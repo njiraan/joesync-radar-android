@@ -182,16 +182,27 @@ private fun JoeSyncRadarRoot(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .then(
+                    if (state.signedIn && onboardingState.completed && activePage == "chat") {
+                        Modifier
+                    } else {
+                        Modifier.verticalScroll(rememberScrollState())
+                    }
+                )
+                .padding(
+                    horizontal = if (state.signedIn && onboardingState.completed && activePage == "chat") 0.dp else 24.dp,
+                    vertical = if (state.signedIn && onboardingState.completed && activePage == "chat") 0.dp else 20.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            TextButton(onClick = onToggleTheme, modifier = Modifier.align(Alignment.End)) {
-                Text(if (darkMode) "Switch to light mode" else "Switch to dark mode")
+            if (!(state.signedIn && onboardingState.completed && activePage == "chat")) {
+                TextButton(onClick = onToggleTheme, modifier = Modifier.align(Alignment.End)) {
+                    Text(if (darkMode) "Switch to light mode" else "Switch to dark mode")
+                }
+                Spacer(Modifier.height(28.dp))
+                BrandHeader()
+                Spacer(Modifier.height(32.dp))
             }
-            Spacer(Modifier.height(28.dp))
-            BrandHeader()
-            Spacer(Modifier.height(32.dp))
             when {
                 !state.initialized -> LoadingPanel()
                 state.signedIn && onboardingState.isLoading -> LoadingPanel()
