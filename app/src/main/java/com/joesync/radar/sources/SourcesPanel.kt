@@ -128,7 +128,7 @@ private fun SourceCard(source: RadarSource) {
                 )
             }
             Text(
-                text = "Pricing: ${source.pricingModel}${source.maxRunCostUsd?.let { " · Max/run ${'" } ?: ""}",
+                text = "Pricing: ${source.pricingModel}${source.maxRunCostUsd?.let { " · Max/run USD $it" } ?: ""},
                 style = MaterialTheme.typography.bodySmall
             )
             if (source.manualCostApprovalRequired) {
