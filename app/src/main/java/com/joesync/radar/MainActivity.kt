@@ -48,11 +48,16 @@ import com.joesync.radar.auth.AuthViewModel
 import com.joesync.radar.dashboard.DashboardPanel
 import com.joesync.radar.dashboard.RadarDashboardUiState
 import com.joesync.radar.dashboard.RadarDashboardViewModel
+import com.joesync.radar.onboarding.WorkspaceOnboardingForm
+import com.joesync.radar.onboarding.WorkspaceOnboardingPanel
+import com.joesync.radar.onboarding.WorkspaceOnboardingUiState
+import com.joesync.radar.onboarding.WorkspaceOnboardingViewModel
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 
 class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
     private val dashboardViewModel: RadarDashboardViewModel by viewModels()
+    private val onboardingViewModel: WorkspaceOnboardingViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,15 +65,20 @@ class MainActivity : ComponentActivity() {
             var darkMode by rememberSaveable { mutableStateOf(true) }
             val state by authViewModel.uiState.collectAsStateWithLifecycle()
             val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+            val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
 
             LaunchedEffect(state.signedIn) {
-                if (state.signedIn) dashboardViewModel.refresh()
+                if (state.signedIn) onboardingViewModel.load()
+            }
+            LaunchedEffect(state.signedIn, onboardingState.completed) {
+                if (state.signedIn && onboardingState.completed) dashboardViewModel.refresh()
             }
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
                 JoeSyncRadarRoot(
                     state = state,
                     dashboardState = dashboardState,
+                    onboardingState = onboardingState,
                     darkMode = darkMode,
                     onToggleTheme = { darkMode = !darkMode },
                     onPasswordSignIn = authViewModel::signInWithPassword,
@@ -78,7 +88,10 @@ class MainActivity : ComponentActivity() {
                     onVerify = authViewModel::verifyEmail,
                     onSelectSignUp = authViewModel::selectSignUp,
                     onSignOut = authViewModel::signOut,
-                    onRefreshDashboard = dashboardViewModel::refresh
+                    onRefreshDashboard = dashboardViewModel::refresh,
+                    onUpdateOnboardingForm = onboardingViewModel::updateForm,
+                    onSaveOnboarding = { onboardingViewModel.save(dashboardViewModel::refresh) },
+                    onRetryOnboarding = onboardingViewModel::load
                 )
             }
         }
@@ -89,6 +102,7 @@ class MainActivity : ComponentActivity() {
 private fun JoeSyncRadarRoot(
     state: AuthUiState,
     dashboardState: RadarDashboardUiState,
+    onboardingState: WorkspaceOnboardingUiState,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
     onPasswordSignIn: (String, String) -> Unit,
@@ -98,7 +112,10 @@ private fun JoeSyncRadarRoot(
     onVerify: (String) -> Unit,
     onSelectSignUp: (Boolean) -> Unit,
     onSignOut: () -> Unit,
-    onRefreshDashboard: () -> Unit
+    onRefreshDashboard: () -> Unit,
+    onUpdateOnboardingForm: (WorkspaceOnboardingForm) -> Unit,
+    onSaveOnboarding: () -> Unit,
+    onRetryOnboarding: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -119,9 +136,17 @@ private fun JoeSyncRadarRoot(
             Spacer(Modifier.height(32.dp))
             when {
                 !state.initialized -> LoadingPanel()
-                state.signedIn -> DashboardPanel(
+                state.signedIn && onboardingState.isLoading -> LoadingPanel()
+                state.signedIn && onboardingState.completed -> DashboardPanel(
                     state = dashboardState,
                     onRefresh = onRefreshDashboard,
+                    onSignOut = onSignOut
+                )
+                state.signedIn -> WorkspaceOnboardingPanel(
+                    state = onboardingState,
+                    onFormChange = onUpdateOnboardingForm,
+                    onSave = onSaveOnboarding,
+                    onRetry = onRetryOnboarding,
                     onSignOut = onSignOut
                 )
                 else -> AuthPanel(
