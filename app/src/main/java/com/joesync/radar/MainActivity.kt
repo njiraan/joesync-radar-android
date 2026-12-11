@@ -16,8 +16,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -33,8 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clerk.api.sso.OAuthProvider
 import com.joesync.radar.auth.AuthUiState
 import com.joesync.radar.auth.AuthViewModel
 import com.joesync.radar.dashboard.DashboardPanel
@@ -63,8 +71,10 @@ class MainActivity : ComponentActivity() {
                     dashboardState = dashboardState,
                     darkMode = darkMode,
                     onToggleTheme = { darkMode = !darkMode },
-                    onSignIn = authViewModel::signIn,
+                    onPasswordSignIn = authViewModel::signInWithPassword,
+                    onEmailCodeSignIn = authViewModel::signInWithEmailCode,
                     onSignUp = authViewModel::signUp,
+                    onOAuthSignIn = authViewModel::signInWithOAuth,
                     onVerify = authViewModel::verifyEmail,
                     onSelectSignUp = authViewModel::selectSignUp,
                     onSignOut = authViewModel::signOut,
@@ -81,8 +91,10 @@ private fun JoeSyncRadarRoot(
     dashboardState: RadarDashboardUiState,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
-    onSignIn: (String) -> Unit,
-    onSignUp: (String) -> Unit,
+    onPasswordSignIn: (String, String) -> Unit,
+    onEmailCodeSignIn: (String) -> Unit,
+    onSignUp: (String, String) -> Unit,
+    onOAuthSignIn: (OAuthProvider) -> Unit,
     onVerify: (String) -> Unit,
     onSelectSignUp: (Boolean) -> Unit,
     onSignOut: () -> Unit,
@@ -114,8 +126,10 @@ private fun JoeSyncRadarRoot(
                 )
                 else -> AuthPanel(
                     state = state,
-                    onSignIn = onSignIn,
+                    onPasswordSignIn = onPasswordSignIn,
+                    onEmailCodeSignIn = onEmailCodeSignIn,
                     onSignUp = onSignUp,
+                    onOAuthSignIn = onOAuthSignIn,
                     onVerify = onVerify,
                     onSelectSignUp = onSelectSignUp
                 )
@@ -169,13 +183,18 @@ private fun LoadingPanel() {
 @Composable
 private fun AuthPanel(
     state: AuthUiState,
-    onSignIn: (String) -> Unit,
-    onSignUp: (String) -> Unit,
+    onPasswordSignIn: (String, String) -> Unit,
+    onEmailCodeSignIn: (String) -> Unit,
+    onSignUp: (String, String) -> Unit,
+    onOAuthSignIn: (OAuthProvider) -> Unit,
     onVerify: (String) -> Unit,
     onSelectSignUp: (Boolean) -> Unit
 ) {
     var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var useEmailCode by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -187,7 +206,12 @@ private fun AuthPanel(
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = if (state.verificationPending) "Enter the one-time code we sent to $email." else "Sign in securely with an email verification code.",
+            text = when {
+                state.verificationPending -> "Enter the one-time code we sent to $email."
+                state.isSignUp -> "Create your account with your email and a secure password."
+                useEmailCode || !state.passwordEnabled -> "Sign in securely with an email verification code."
+                else -> "Sign in with your email and password."
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
@@ -216,8 +240,44 @@ private fun AuthPanel(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
             )
+
+            if (state.isSignUp || (state.passwordEnabled && !useEmailCode)) {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = if (passwordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supportingText = if (state.isSignUp) {
+                        { Text("Use at least 15 characters.") }
+                    } else {
+                        null
+                    }
+                )
+            }
+
             Button(
-                onClick = { if (state.isSignUp) onSignUp(email) else onSignIn(email) },
+                onClick = {
+                    when {
+                        state.isSignUp -> onSignUp(email, password)
+                        useEmailCode || !state.passwordEnabled -> onEmailCodeSignIn(email)
+                        else -> onPasswordSignIn(email, password)
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !state.submitting,
                 shape = RoundedCornerShape(14.dp)
@@ -226,12 +286,56 @@ private fun AuthPanel(
                     when {
                         state.submitting -> "Please wait…"
                         state.isSignUp -> "Create account"
-                        else -> "Send sign-in code"
+                        useEmailCode || !state.passwordEnabled -> "Send sign-in code"
+                        else -> "Sign in"
                     }
                 )
             }
+
+            if (!state.isSignUp && state.passwordEnabled) {
+                TextButton(
+                    onClick = { useEmailCode = !useEmailCode },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    enabled = !state.submitting
+                ) {
+                    Text(if (useEmailCode) "Use password instead" else "Use email code instead")
+                }
+            }
+
+            if (state.googleEnabled || state.githubEnabled) {
+                Text(
+                    text = "OR CONTINUE WITH",
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (state.googleEnabled) {
+                Button(
+                    onClick = { onOAuthSignIn(OAuthProvider.GOOGLE) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.submitting,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Continue with Google")
+                }
+            }
+            if (state.githubEnabled) {
+                Button(
+                    onClick = { onOAuthSignIn(OAuthProvider.GITHUB) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.submitting,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Continue with GitHub")
+                }
+            }
+
             TextButton(
-                onClick = { onSelectSignUp(!state.isSignUp) },
+                onClick = {
+                    useEmailCode = false
+                    onSelectSignUp(!state.isSignUp)
+                },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
                 enabled = !state.submitting
             ) {
