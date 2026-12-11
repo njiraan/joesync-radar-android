@@ -45,6 +45,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clerk.api.sso.OAuthProvider
 import com.joesync.radar.auth.AuthUiState
 import com.joesync.radar.auth.AuthViewModel
+import com.joesync.radar.chat.JobChatPanel
+import com.joesync.radar.chat.JobChatUiState
+import com.joesync.radar.chat.JobChatViewModel
 import com.joesync.radar.dashboard.DashboardPanel
 import com.joesync.radar.dashboard.RadarDashboardUiState
 import com.joesync.radar.dashboard.RadarDashboardViewModel
@@ -67,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private val onboardingViewModel: WorkspaceOnboardingViewModel by viewModels()
     private val sourcesViewModel: SourceRegistryViewModel by viewModels()
     private val queryLibraryViewModel: QueryLibraryViewModel by viewModels()
+    private val chatViewModel: JobChatViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,7 +81,8 @@ class MainActivity : ComponentActivity() {
             val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
             val sourcesState by sourcesViewModel.uiState.collectAsStateWithLifecycle()
             val queryLibraryState by queryLibraryViewModel.uiState.collectAsStateWithLifecycle()
-            var activePage by rememberSaveable { mutableStateOf("dashboard") }
+            val chatState by chatViewModel.uiState.collectAsStateWithLifecycle()
+            var activePage by rememberSaveable { mutableStateOf("chat") }
 
             LaunchedEffect(state.signedIn) {
                 if (state.signedIn) onboardingViewModel.load()
@@ -88,7 +93,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.signedIn, activePage) {
                 if (state.signedIn && activePage == "sources") sourcesViewModel.load()
                 if (state.signedIn && activePage == "queries") queryLibraryViewModel.load()
-                if (!state.signedIn) activePage = "dashboard"
+                if (!state.signedIn) activePage = "chat"
             }
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
@@ -98,6 +103,7 @@ class MainActivity : ComponentActivity() {
                     onboardingState = onboardingState,
                     sourcesState = sourcesState,
                     queryLibraryState = queryLibraryState,
+                    chatState = chatState,
                     activePage = activePage,
                     darkMode = darkMode,
                     onToggleTheme = { darkMode = !darkMode },
@@ -109,11 +115,16 @@ class MainActivity : ComponentActivity() {
                     onSelectSignUp = authViewModel::selectSignUp,
                     onSignOut = authViewModel::signOut,
                     onRefreshDashboard = dashboardViewModel::refresh,
+                    onOpenDashboard = { activePage = "dashboard" },
+                    onOpenChat = { activePage = "chat" },
+                    onUpdateChatDraft = chatViewModel::updateDraft,
+                    onSendChat = { chatViewModel.sendMessage() },
+                    onSuggestedChatPrompt = { chatViewModel.sendMessage(it) },
                     onOpenSources = { activePage = "sources" },
-                    onBackFromSources = { activePage = "dashboard" },
+                    onBackFromSources = { activePage = "chat" },
                     onRefreshSources = sourcesViewModel::load,
                     onOpenQueries = { activePage = "queries" },
-                    onBackFromQueries = { activePage = "dashboard" },
+                    onBackFromQueries = { activePage = "chat" },
                     onRefreshQueries = queryLibraryViewModel::load,
                     onCreateQuery = queryLibraryViewModel::create,
                     onSetQueryActive = queryLibraryViewModel::setActive,
@@ -134,6 +145,7 @@ private fun JoeSyncRadarRoot(
     onboardingState: WorkspaceOnboardingUiState,
     sourcesState: SourceRegistryUiState,
     queryLibraryState: QueryLibraryUiState,
+    chatState: JobChatUiState,
     activePage: String,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
@@ -145,6 +157,11 @@ private fun JoeSyncRadarRoot(
     onSelectSignUp: (Boolean) -> Unit,
     onSignOut: () -> Unit,
     onRefreshDashboard: () -> Unit,
+    onOpenDashboard: () -> Unit,
+    onOpenChat: () -> Unit,
+    onUpdateChatDraft: (String) -> Unit,
+    onSendChat: () -> Unit,
+    onSuggestedChatPrompt: (String) -> Unit,
     onOpenSources: () -> Unit,
     onBackFromSources: () -> Unit,
     onRefreshSources: () -> Unit,
@@ -178,6 +195,13 @@ private fun JoeSyncRadarRoot(
             when {
                 !state.initialized -> LoadingPanel()
                 state.signedIn && onboardingState.isLoading -> LoadingPanel()
+                state.signedIn && onboardingState.completed && activePage == "chat" -> JobChatPanel(
+                    state = chatState,
+                    onDraftChange = onUpdateChatDraft,
+                    onSend = onSendChat,
+                    onSuggestedPrompt = onSuggestedChatPrompt,
+                    onOpenOverview = onOpenDashboard
+                )
                 state.signedIn && onboardingState.completed && activePage == "sources" -> SourcesPanel(
                     state = sourcesState,
                     onRefresh = onRefreshSources,
@@ -195,6 +219,7 @@ private fun JoeSyncRadarRoot(
                     state = dashboardState,
                     onRefresh = onRefreshDashboard,
                     onSignOut = onSignOut,
+                    onOpenChat = onOpenChat,
                     onOpenSources = onOpenSources,
                     onOpenQueries = onOpenQueries
                 )
