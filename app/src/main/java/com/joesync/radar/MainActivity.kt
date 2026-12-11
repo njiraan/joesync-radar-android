@@ -52,12 +52,16 @@ import com.joesync.radar.onboarding.WorkspaceOnboardingForm
 import com.joesync.radar.onboarding.WorkspaceOnboardingPanel
 import com.joesync.radar.onboarding.WorkspaceOnboardingUiState
 import com.joesync.radar.onboarding.WorkspaceOnboardingViewModel
+import com.joesync.radar.sources.SourceRegistryUiState
+import com.joesync.radar.sources.SourceRegistryViewModel
+import com.joesync.radar.sources.SourcesPanel
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 
 class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
     private val dashboardViewModel: RadarDashboardViewModel by viewModels()
     private val onboardingViewModel: WorkspaceOnboardingViewModel by viewModels()
+    private val sourcesViewModel: SourceRegistryViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +70,8 @@ class MainActivity : ComponentActivity() {
             val state by authViewModel.uiState.collectAsStateWithLifecycle()
             val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
             val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
+            val sourcesState by sourcesViewModel.uiState.collectAsStateWithLifecycle()
+            var activePage by rememberSaveable { mutableStateOf("dashboard") }
 
             LaunchedEffect(state.signedIn) {
                 if (state.signedIn) onboardingViewModel.load()
@@ -73,12 +79,18 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.signedIn, onboardingState.completed) {
                 if (state.signedIn && onboardingState.completed) dashboardViewModel.refresh()
             }
+            LaunchedEffect(state.signedIn, activePage) {
+                if (state.signedIn && activePage == "sources") sourcesViewModel.load()
+                if (!state.signedIn) activePage = "dashboard"
+            }
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
                 JoeSyncRadarRoot(
                     state = state,
                     dashboardState = dashboardState,
                     onboardingState = onboardingState,
+                    sourcesState = sourcesState,
+                    activePage = activePage,
                     darkMode = darkMode,
                     onToggleTheme = { darkMode = !darkMode },
                     onPasswordSignIn = authViewModel::signInWithPassword,
@@ -89,6 +101,9 @@ class MainActivity : ComponentActivity() {
                     onSelectSignUp = authViewModel::selectSignUp,
                     onSignOut = authViewModel::signOut,
                     onRefreshDashboard = dashboardViewModel::refresh,
+                    onOpenSources = { activePage = "sources" },
+                    onBackFromSources = { activePage = "dashboard" },
+                    onRefreshSources = sourcesViewModel::load,
                     onUpdateOnboardingForm = onboardingViewModel::updateForm,
                     onSaveOnboarding = onboardingViewModel::save,
                     onRetryOnboarding = onboardingViewModel::load
@@ -103,6 +118,8 @@ private fun JoeSyncRadarRoot(
     state: AuthUiState,
     dashboardState: RadarDashboardUiState,
     onboardingState: WorkspaceOnboardingUiState,
+    sourcesState: SourceRegistryUiState,
+    activePage: String,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
     onPasswordSignIn: (String, String) -> Unit,
@@ -113,6 +130,9 @@ private fun JoeSyncRadarRoot(
     onSelectSignUp: (Boolean) -> Unit,
     onSignOut: () -> Unit,
     onRefreshDashboard: () -> Unit,
+    onOpenSources: () -> Unit,
+    onBackFromSources: () -> Unit,
+    onRefreshSources: () -> Unit,
     onUpdateOnboardingForm: (WorkspaceOnboardingForm) -> Unit,
     onSaveOnboarding: () -> Unit,
     onRetryOnboarding: () -> Unit
@@ -137,10 +157,16 @@ private fun JoeSyncRadarRoot(
             when {
                 !state.initialized -> LoadingPanel()
                 state.signedIn && onboardingState.isLoading -> LoadingPanel()
+                state.signedIn && onboardingState.completed && activePage == "sources" -> SourcesPanel(
+                    state = sourcesState,
+                    onRefresh = onRefreshSources,
+                    onBack = onBackFromSources
+                )
                 state.signedIn && onboardingState.completed -> DashboardPanel(
                     state = dashboardState,
                     onRefresh = onRefreshDashboard,
-                    onSignOut = onSignOut
+                    onSignOut = onSignOut,
+                    onOpenSources = onOpenSources
                 )
                 state.signedIn -> WorkspaceOnboardingPanel(
                     state = onboardingState,
