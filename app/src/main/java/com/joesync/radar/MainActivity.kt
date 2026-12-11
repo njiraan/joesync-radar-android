@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
                     onSignOut = authViewModel::signOut,
                     onRefreshDashboard = dashboardViewModel::refresh,
                     onUpdateOnboardingForm = onboardingViewModel::updateForm,
-                    onSaveOnboarding = { onboardingViewModel.save(dashboardViewModel::refresh) },
+                    onSaveOnboarding = onboardingViewModel::save,
                     onRetryOnboarding = onboardingViewModel::load
                 )
             }
