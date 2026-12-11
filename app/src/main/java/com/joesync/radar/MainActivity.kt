@@ -120,6 +120,10 @@ class MainActivity : ComponentActivity() {
                     onUpdateChatDraft = chatViewModel::updateDraft,
                     onSendChat = { chatViewModel.sendMessage() },
                     onSuggestedChatPrompt = { chatViewModel.sendMessage(it) },
+                    onToggleChatSource = chatViewModel::toggleSourceSelection,
+                    onApproveChatSources = chatViewModel::approveSelectedSources,
+                    onExecuteApprovedSearch = chatViewModel::executeApprovedSearch,
+                    onCollectSearchResults = chatViewModel::collectSearchResults,
                     onOpenSources = { activePage = "sources" },
                     onBackFromSources = { activePage = "chat" },
                     onRefreshSources = sourcesViewModel::load,
@@ -162,6 +166,10 @@ private fun JoeSyncRadarRoot(
     onUpdateChatDraft: (String) -> Unit,
     onSendChat: () -> Unit,
     onSuggestedChatPrompt: (String) -> Unit,
+    onToggleChatSource: (String, Boolean) -> Unit,
+    onApproveChatSources: () -> Unit,
+    onExecuteApprovedSearch: () -> Unit,
+    onCollectSearchResults: () -> Unit,
     onOpenSources: () -> Unit,
     onBackFromSources: () -> Unit,
     onRefreshSources: () -> Unit,
@@ -211,6 +219,10 @@ private fun JoeSyncRadarRoot(
                     onDraftChange = onUpdateChatDraft,
                     onSend = onSendChat,
                     onSuggestedPrompt = onSuggestedChatPrompt,
+                    onToggleSource = onToggleChatSource,
+                    onApproveSources = onApproveChatSources,
+                    onExecuteApproved = onExecuteApprovedSearch,
+                    onCollectResults = onCollectSearchResults,
                     onOpenOverview = onOpenDashboard
                 )
                 state.signedIn && onboardingState.completed && activePage == "sources" -> SourcesPanel(
