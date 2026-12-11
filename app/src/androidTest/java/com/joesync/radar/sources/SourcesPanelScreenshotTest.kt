@@ -15,6 +15,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 import java.io.File
 import java.io.FileOutputStream
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -83,6 +84,6 @@ class SourcesPanelScreenshotTest {
         FileOutputStream(output).use { stream ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
         }
-        assert(output.exists() && output.length() > 0L)
+        assertTrue(output.exists() && output.length() > 0L)
     }
 }
