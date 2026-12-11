@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -32,64 +33,147 @@ fun WorkspaceOnboardingPanel(
     val form = state.form
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Set up your Radar",
+            text = "Configure your Radar",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Tell JoeSync Radar what your business does and which real-world opportunities it should find. You can change these settings later.",
+            text = "Set the market context and opportunity signals Radar should use. You can edit this profile later.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
 
-        FormField("Your role / profession", form.profession, "e.g. Founder, Automation Engineer") {
-            onFormChange(form.copy(profession = it))
+        Card(shape = RoundedCornerShape(18.dp)) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SectionHeading("01 · WORKSPACE PROFILE", "Tell Radar who you are and which market matters.")
+                FormField("Your role", form.profession, "Founder, investor, operator, analyst…") {
+                    onFormChange(form.copy(profession = it))
+                }
+                FormField("Industry / sector focus", form.industry, "B2B SaaS, fintech, healthcare, professional services…") {
+                    onFormChange(form.copy(industry = it))
+                }
+                FormField(
+                    "Company, role or investment thesis",
+                    form.businessDescription,
+                    "Describe what your organisation does, the service you provide, or the investment thesis you follow.",
+                    minLines = 3
+                ) {
+                    onFormChange(form.copy(businessDescription = it))
+                }
+                FormField(
+                    "Ideal companies or teams",
+                    form.targetAudience,
+                    "Which businesses, founders, teams or decision-makers should Radar find?",
+                    minLines = 3
+                ) {
+                    onFormChange(form.copy(targetAudience = it))
+                }
+                FormField(
+                    "Target company size (optional)",
+                    form.targetCompanySize,
+                    "1–50 employees, early-stage startups, growth-stage companies…"
+                ) {
+                    onFormChange(form.copy(targetCompanySize = it))
+                }
+                FormField(
+                    "Products, services or investment themes",
+                    form.offerings,
+                    "Separate multiple items with commas.",
+                    minLines = 2
+                ) {
+                    onFormChange(form.copy(offerings = it))
+                }
+            }
         }
-        FormField("Industry", form.industry, "e.g. B2B SaaS, fintech, professional services") {
-            onFormChange(form.copy(industry = it))
+
+        Card(shape = RoundedCornerShape(18.dp)) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SectionHeading("02 · OPPORTUNITY SIGNALS", "Describe the problems and evidence that indicate a worthwhile opportunity.")
+                FormField(
+                    "Business problems to detect",
+                    form.problemsToDetect,
+                    "Manual operations, slow lead follow-up, fragmented CRM, repetitive reporting…",
+                    minLines = 3
+                ) {
+                    onFormChange(form.copy(problemsToDetect = it))
+                }
+                FormField(
+                    "Buying and urgency signals",
+                    form.buyingSignals,
+                    "Public complaints, hiring for operations roles, expansion, requests for help…",
+                    minLines = 3
+                ) {
+                    onFormChange(form.copy(buyingSignals = it))
+                }
+                FormField(
+                    "Target countries",
+                    form.targetCountries,
+                    "United States, United Kingdom, Germany, France, Netherlands…"
+                ) {
+                    onFormChange(form.copy(targetCountries = it))
+                }
+                FormField(
+                    "Preferred public sources (optional)",
+                    form.preferredSources,
+                    "Reddit, Hacker News, Indie Hackers, Indeed, Glassdoor…",
+                    minLines = 2
+                ) {
+                    onFormChange(form.copy(preferredSources = it))
+                }
+            }
         }
-        FormField("What does your business offer?", form.businessDescription, "Describe the service, product or outcome you provide.", minLines = 3) {
-            onFormChange(form.copy(businessDescription = it))
-        }
-        FormField("Ideal target audience", form.targetAudience, "Which companies, teams or decision-makers should Radar find?", minLines = 3) {
-            onFormChange(form.copy(targetAudience = it))
-        }
-        FormField("Target company size", form.targetCompanySize, "e.g. 1–50 employees, early-stage startups, PE/VC portfolio companies") {
-            onFormChange(form.copy(targetCompanySize = it))
-        }
-        FormField("Products / services offered", form.offerings, "Separate multiple items with commas.", minLines = 2) {
-            onFormChange(form.copy(offerings = it))
-        }
-        FormField("Business problems to detect", form.problemsToDetect, "e.g. manual operations, slow lead follow-up, fragmented CRM, repetitive reporting", minLines = 3) {
-            onFormChange(form.copy(problemsToDetect = it))
-        }
-        FormField("Buying signals", form.buyingSignals, "e.g. hiring for operations roles, public complaints, expansion, requests for workflow help", minLines = 3) {
-            onFormChange(form.copy(buyingSignals = it))
-        }
-        FormField("Target countries", form.targetCountries, "e.g. United States, United Kingdom, Germany, France, Netherlands") {
-            onFormChange(form.copy(targetCountries = it))
-        }
-        FormField("Preferred public sources", form.preferredSources, "e.g. Reddit, Hacker News, Indie Hackers, Indeed, Glassdoor", minLines = 2) {
-            onFormChange(form.copy(preferredSources = it))
-        }
-        FormField("Keywords to prioritise", form.targetKeywords, "e.g. workflow automation, CRM, lead response, manual reporting", minLines = 2) {
-            onFormChange(form.copy(targetKeywords = it))
-        }
-        FormField("Exclude these results", form.exclusions, "e.g. tutorials, generic advice, affiliate posts, job-seeker requests", minLines = 2) {
-            onFormChange(form.copy(exclusions = it))
-        }
-        FormField("Qualification instructions", form.qualificationInstructions, "What makes a problem worth pursuing? Mention evidence, urgency and business impact.", minLines = 3) {
-            onFormChange(form.copy(qualificationInstructions = it))
-        }
-        FormField("Writing tone", form.writingTone, "e.g. Professional, direct, friendly") {
-            onFormChange(form.copy(writingTone = it))
+
+        Card(shape = RoundedCornerShape(18.dp)) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SectionHeading("03 · QUALIFICATION RULES", "Help the AI distinguish strong, actionable signals from noise.")
+                FormField(
+                    "Keywords to prioritise (optional)",
+                    form.targetKeywords,
+                    "Workflow automation, CRM, lead response, manual reporting…",
+                    minLines = 2
+                ) {
+                    onFormChange(form.copy(targetKeywords = it))
+                }
+                FormField(
+                    "Exclude these results (optional)",
+                    form.exclusions,
+                    "Tutorials, generic advice, affiliate posts, job-seeker requests…",
+                    minLines = 2
+                ) {
+                    onFormChange(form.copy(exclusions = it))
+                }
+                FormField(
+                    "What makes an opportunity worth pursuing? (optional)",
+                    form.qualificationInstructions,
+                    "Mention evidence quality, urgency, business impact and fit.",
+                    minLines = 3
+                ) {
+                    onFormChange(form.copy(qualificationInstructions = it))
+                }
+                FormField(
+                    "Outreach writing tone",
+                    form.writingTone,
+                    "Professional, direct, friendly…"
+                ) {
+                    onFormChange(form.copy(writingTone = it))
+                }
+            }
         }
 
         Text(
-            text = "Separate list items with commas. Radar will only search sources that are actually configured and available in your workspace.",
+            text = "Separate list items with commas or new lines. Radar will only use sources that are actually configured and available in your workspace.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -128,6 +212,23 @@ fun WorkspaceOnboardingPanel(
         ) {
             Text("Sign out")
         }
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, description: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
