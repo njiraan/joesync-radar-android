@@ -128,7 +128,21 @@ private fun SourceCard(source: RadarSource) {
                 )
             }
             Text(
-                text = "Pricing: ${source.pricingModel}${source.maxRunCostUsd?.let { " · Max/run $$it" } ?: ""}",
+                text = "Pricing: ${source.pricingModel}${source.maxRunCostUsd?.let { " · Max/run ${'" } ?: ""}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (source.manualCostApprovalRequired) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Manual cost approval required before execution.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
+}${it}" } ?: ""}",
                 style = MaterialTheme.typography.bodySmall
             )
             if (source.manualCostApprovalRequired) {
