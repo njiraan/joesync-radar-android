@@ -131,9 +131,9 @@ fun QueryLibraryPanel(
                 if (compatibleSources.isEmpty()) {
                     Text(
                         if (category.startsWith("Job:")) {
-                            "No enabled job source supports this country yet. Save as an unassigned draft."
+                            "No execution-tested job source is available for this country yet. Save as an unassigned draft; actor testing is a separate gated step."
                         } else {
-                            "Current registered sources are job-board actors. A suitable service or founder-pain source must be registered before one can be assigned."
+                            "Current registered actors are job-board sources and have not passed an execution test yet. Service or founder-pain sources also need to be registered before assignment."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
