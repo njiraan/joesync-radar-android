@@ -11,6 +11,10 @@ import com.clerk.api.network.serialization.onSuccess
 import com.clerk.api.signin.verifyCode
 import com.clerk.api.signup.sendCode
 import com.clerk.api.signup.verifyCode as verifySignUpCode
+import com.clerk.api.sso.OAuthProvider
+import com.clerk.api.sso.OAuthResult
+import com.clerk.api.signin.SignIn
+import com.clerk.api.signup.SignUp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,6 +28,9 @@ data class AuthUiState(
     val signedIn: Boolean = false,
     val verificationPending: Boolean = false,
     val isSignUp: Boolean = false,
+    val passwordEnabled: Boolean = false,
+    val googleEnabled: Boolean = false,
+    val githubEnabled: Boolean = false,
     val error: String? = null,
     val message: String? = null
 )
@@ -38,6 +45,13 @@ class AuthViewModel : ViewModel() {
                 current.copy(
                     initialized = initialized,
                     signedIn = initialized && user != null,
+                    passwordEnabled = initialized && Clerk.passwordIsEnabled,
+                    googleEnabled = initialized && Clerk.socialProviders.values.any {
+                        it.strategy == "oauth_google" && it.enabled && it.authenticatable
+                    },
+                    githubEnabled = initialized && Clerk.socialProviders.values.any {
+                        it.strategy == "oauth_github" && it.enabled && it.authenticatable
+                    },
                     submitting = if (user != null) false else current.submitting
                 )
             }
@@ -55,7 +69,7 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun signIn(email: String) {
+    fun signInWithEmailCode(email: String) {
         if (!validateEmail(email)) return
         viewModelScope.launch {
             _uiState.update { it.copy(submitting = true, error = null, message = null) }
@@ -78,12 +92,45 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun signUp(email: String) {
+    fun signInWithPassword(email: String, password: String) {
         if (!validateEmail(email)) return
+        if (password.isBlank()) {
+            _uiState.update { it.copy(error = "Enter your password.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(submitting = true, error = null, message = null) }
+            Clerk.auth.signInWithPassword {
+                identifier = email.trim()
+                this.password = password
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        submitting = false,
+                        message = "Password accepted. Signing you in…"
+                    )
+                }
+            }.onFailure { failure ->
+                _uiState.update {
+                    it.copy(submitting = false, error = failure.errorMessage)
+                }
+            }
+        }
+    }
+
+    fun signUp(email: String, password: String) {
+        if (!validateEmail(email)) return
+        if (password.length < 15) {
+            _uiState.update { it.copy(error = "Use a password with at least 15 characters.") }
+            return
+        }
+
         viewModelScope.launch {
             _uiState.update { it.copy(submitting = true, error = null, message = null) }
             Clerk.auth.signUp {
                 this.email = email.trim()
+                this.password = password
             }.flatMap { signUp ->
                 signUp.sendCode { this.email = email.trim() }
             }.onSuccess {
@@ -100,6 +147,32 @@ class AuthViewModel : ViewModel() {
                     it.copy(submitting = false, error = failure.errorMessage)
                 }
             }
+        }
+    }
+
+    fun signInWithOAuth(provider: OAuthProvider) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(submitting = true, error = null, message = null) }
+            Clerk.auth.signInWithOAuth(provider)
+                .onSuccess { result ->
+                    val complete = when (val outcome = result.outcome) {
+                        is OAuthResult.Outcome.SignIn -> outcome.signIn.status == SignIn.Status.COMPLETE
+                        is OAuthResult.Outcome.SignUp -> outcome.signUp.status == SignUp.Status.COMPLETE
+                        OAuthResult.Outcome.Empty -> false
+                    }
+                    _uiState.update {
+                        it.copy(
+                            submitting = false,
+                            message = if (complete) "Authentication completed." else null,
+                            error = if (complete) null else "The provider sign-in needs another step. Try email sign-in or contact support."
+                        )
+                    }
+                }
+                .onFailure { failure ->
+                    _uiState.update {
+                        it.copy(submitting = false, error = failure.errorMessage)
+                    }
+                }
         }
     }
 
