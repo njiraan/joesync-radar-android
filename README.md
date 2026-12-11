@@ -10,7 +10,7 @@ The signed-in home screen is a conversational AI job-search assistant. Users des
 
 Initial discovery sources include X, LinkedIn, Reddit, Facebook, Instagram, Indeed, Glassdoor, Upwork and PANIX Remote. The source registry determines actual readiness; a source is never presented as working merely because it is listed.
 
-See [docs/product-experience.md](docs/product-experience.md) for the product workflow and delivery sequence.
+See [docs/product-experience.md](docs/product-experience.md) for the product workflow and [docs/MASTER-ROADMAP.md](docs/MASTER-ROADMAP.md) for the permanent seven-phase roadmap and acceptance criteria.
 
 ## Current implementation
 
@@ -63,9 +63,11 @@ Debug APK: app/build/outputs/apk/debug/app-debug.apk. On Windows use gradlew.bat
 
 ## Branch policy
 
-- main: stable baseline.
-- feature/android-foundation: Phase 1 development.
+- `main`: stable baseline; do not merge unfinished work.
+- `feature/chat-first-job-assistant`: current development branch.
 
-Test development work before merging. Do not merge until the phase acceptance checks pass and the product owner approves.
+The project has seven permanent delivery phases. Track subtasks within a phase rather than creating new phase numbers. See [docs/MASTER-ROADMAP.md](docs/MASTER-ROADMAP.md) for the single source of truth and acceptance criteria.
+
+Test development work before merging. Do not merge until the relevant phase acceptance checks pass and the product owner approves.
 
 See docs/architecture.md, docs/phase-1-checklist.md, and supabase/functions/README.md.
