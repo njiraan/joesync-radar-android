@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -61,7 +62,7 @@ fun QueryLibraryPanel(
     var categoryExpanded by rememberSaveable { mutableStateOf(false) }
     var platformExpanded by rememberSaveable { mutableStateOf(false) }
     var countryExpanded by rememberSaveable { mutableStateOf(false) }
-    var deleteTarget by rememberSaveable { mutableStateOf<SavedSearchQuery?>(null) }
+    var deleteTarget by remember { mutableStateOf<SavedSearchQuery?>(null) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -97,7 +98,11 @@ fun QueryLibraryPanel(
                     queryCategories.forEach { option ->
                         DropdownMenuItem(
                             text = { Text(option) },
-                            onClick = { category = option; categoryExpanded = false }
+                            onClick = {
+                            category = option
+                            platform = "Unassigned"
+                            categoryExpanded = false
+                        }
                         )
                     }
                 }
@@ -111,16 +116,25 @@ fun QueryLibraryPanel(
                         text = { Text("Unassigned — choose later") },
                         onClick = { platform = "Unassigned"; platformExpanded = false }
                     )
-                    state.sources.forEach { source ->
+                    state.sources
+                        .filter { category.startsWith("Job:") && countryCode in it.countries }
+                        .forEach { source ->
                         DropdownMenuItem(
                             text = { Text("${source.name} · ${source.platform}") },
                             onClick = { platform = source.actorId; platformExpanded = false }
                         )
                     }
                 }
-                if (state.sources.isEmpty()) {
+                val compatibleSources = state.sources.filter {
+                    category.startsWith("Job:") && countryCode in it.countries
+                }
+                if (compatibleSources.isEmpty()) {
                     Text(
-                        "No enabled sources were returned. You can save this as an unassigned draft.",
+                        if (category.startsWith("Job:")) {
+                            "No enabled job source supports this country yet. Save as an unassigned draft."
+                        } else {
+                            "Current registered sources are job-board actors. A suitable service or founder-pain source must be registered before one can be assigned."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -153,7 +167,13 @@ fun QueryLibraryPanel(
                     state.countries.forEach { country ->
                         DropdownMenuItem(
                             text = { Text(country.name) },
-                            onClick = { countryCode = country.code; countryExpanded = false }
+                            onClick = {
+                                countryCode = country.code
+                                if (state.sources.none { it.actorId == platform && country.code in it.countries }) {
+                                    platform = "Unassigned"
+                                }
+                                countryExpanded = false
+                            }
                         )
                     }
                 }
