@@ -6,6 +6,12 @@ plugins {
 val clerkPublishableKey = providers.gradleProperty("CLERK_PUBLISHABLE_KEY")
     .orElse("pk_test_bGVuaWVudC1idWxsZnJvZy0xNjE1LmNsZXJrLmFjY291bnRzLmRldiQ")
     .get()
+val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
+    .orElse("https://jnoqajstaozegoxuropz.supabase.co")
+    .get()
+val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")
+    .orElse("sb_publishable_pE68I51IsPHPJobn9JY1Bw_CQnK1nOV")
+    .get()
 
 android {
     namespace = "com.joesync.radar"
@@ -28,9 +34,13 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "CLERK_PUBLISHABLE_KEY", "\"$clerkPublishableKey\"")
+            buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+            buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         }
         release {
             buildConfigField("String", "CLERK_PUBLISHABLE_KEY", "\"$clerkPublishableKey\"")
+            buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+            buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         }
     }
 
@@ -50,6 +60,10 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.clerk.android.api)
+
+    implementation(platform(libs.supabase.bom))
+    implementation(libs.supabase.postgrest)
+    implementation(libs.ktor.client.android)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
