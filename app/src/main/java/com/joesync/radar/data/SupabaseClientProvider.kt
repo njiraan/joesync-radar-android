@@ -5,10 +5,11 @@ import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.network.serialization.errorMessage
 import com.joesync.radar.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.postgrest.Postgrest
 
 /**
- * Supabase Data API client authenticated with the active Clerk session.
+ * Supabase client authenticated with the active Clerk session.
  *
  * The Supabase Third-Party Auth integration must be configured for the matching
  * Clerk instance, and Clerk session tokens must include role=authenticated,
@@ -36,6 +37,7 @@ object SupabaseClientProvider {
             }
 
             install(Postgrest)
+            install(Functions)
         }
     }
 }
