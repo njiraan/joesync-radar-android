@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Lint, unit tests, and debug APK
+    name: Lint, unit tests, debug APK, and UI previews
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -43,6 +43,26 @@ jobs:
 
       - name: Verify, test, and assemble
         run: ./gradlew lintDebug testDebugUnitTest assembleDebug
+
+      - name: Run UI screenshot tests on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            ./gradlew connectedDebugAndroidTest
+            mkdir -p screenshot-artifacts
+            adb exec-out run-as com.joesync.radar cat files/sources-preview.png > screenshot-artifacts/sources-preview.png
+            test -s screenshot-artifacts/sources-preview.png
+
+      - name: Upload UI preview screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: joesync-radar-ui-previews
+          path: screenshot-artifacts/*.png
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
