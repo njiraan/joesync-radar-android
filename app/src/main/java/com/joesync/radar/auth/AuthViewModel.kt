@@ -8,8 +8,9 @@ import com.clerk.api.network.serialization.errorMessage
 import com.clerk.api.network.serialization.flatMap
 import com.clerk.api.network.serialization.onFailure
 import com.clerk.api.network.serialization.onSuccess
+import com.clerk.api.signin.verifyCode
 import com.clerk.api.signup.sendCode
-import com.clerk.api.signup.verifyCode
+import com.clerk.api.signup.verifyCode as verifySignUpCode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -54,35 +55,35 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun signIn(email: String, password: String) {
-        if (!validate(email, password)) return
+    fun signIn(email: String) {
+        if (!validateEmail(email)) return
         viewModelScope.launch {
             _uiState.update { it.copy(submitting = true, error = null, message = null) }
-            Clerk.auth.signInWithPassword {
-                identifier = email.trim()
-                this.password = password
+            Clerk.auth.signInWithOtp {
+                this.email = email.trim()
             }.onSuccess {
-                _uiState.update {
-                    it.copy(submitting = false, signedIn = true, message = "You're signed in.")
-                }
-            }.onFailure { failure ->
                 _uiState.update {
                     it.copy(
                         submitting = false,
-                        error = failure.errorMessage
+                        verificationPending = true,
+                        isSignUp = false,
+                        message = "We sent a sign-in code to your email."
                     )
+                }
+            }.onFailure { failure ->
+                _uiState.update {
+                    it.copy(submitting = false, error = failure.errorMessage)
                 }
             }
         }
     }
 
-    fun signUp(email: String, password: String) {
-        if (!validate(email, password)) return
+    fun signUp(email: String) {
+        if (!validateEmail(email)) return
         viewModelScope.launch {
             _uiState.update { it.copy(submitting = true, error = null, message = null) }
             Clerk.auth.signUp {
                 this.email = email.trim()
-                this.password = password
             }.flatMap { signUp ->
                 signUp.sendCode { this.email = email.trim() }
             }.onSuccess {
@@ -90,15 +91,13 @@ class AuthViewModel : ViewModel() {
                     it.copy(
                         submitting = false,
                         verificationPending = true,
+                        isSignUp = true,
                         message = "We sent a verification code to your email."
                     )
                 }
             }.onFailure { failure ->
                 _uiState.update {
-                    it.copy(
-                        submitting = false,
-                        error = failure.errorMessage
-                    )
+                    it.copy(submitting = false, error = failure.errorMessage)
                 }
             }
         }
@@ -106,43 +105,70 @@ class AuthViewModel : ViewModel() {
 
     fun verifyEmail(code: String) {
         if (code.trim().length < 4) {
-            _uiState.update {
-                it.copy(error = "Enter the verification code from your email.")
-            }
-            return
-        }
-
-        val pendingSignUp = Clerk.auth.currentSignUp
-        if (pendingSignUp == null) {
-            _uiState.update {
-                it.copy(
-                    error = "Your sign-up session expired. Please start again.",
-                    verificationPending = false
-                )
-            }
+            _uiState.update { it.copy(error = "Enter the verification code from your email.") }
             return
         }
 
         viewModelScope.launch {
             _uiState.update { it.copy(submitting = true, error = null, message = null) }
-            pendingSignUp.verifyCode(code.trim(), VerificationType.EMAIL)
-                .onSuccess {
+
+            if (_uiState.value.isSignUp) {
+                val pendingSignUp = Clerk.auth.currentSignUp
+                if (pendingSignUp == null) {
                     _uiState.update {
                         it.copy(
                             submitting = false,
-                            signedIn = true,
-                            verificationPending = false,
-                            message = "Email verified. Welcome to JoeSync Radar."
+                            error = "Your sign-up session expired. Start again.",
+                            verificationPending = false
                         )
                     }
-                }.onFailure { failure ->
-                    _uiState.update {
-                        it.copy(
-                            submitting = false,
-                            error = failure.errorMessage
-                        )
-                    }
+                    return@launch
                 }
+
+                pendingSignUp.verifySignUpCode(code.trim(), VerificationType.EMAIL)
+                    .onSuccess {
+                        _uiState.update {
+                            it.copy(
+                                submitting = false,
+                                signedIn = true,
+                                verificationPending = false,
+                                message = "Email verified. Welcome to JoeSync Radar."
+                            )
+                        }
+                    }.onFailure { failure ->
+                        _uiState.update {
+                            it.copy(submitting = false, error = failure.errorMessage)
+                        }
+                    }
+            } else {
+                val pendingSignIn = Clerk.auth.currentSignIn
+                if (pendingSignIn == null) {
+                    _uiState.update {
+                        it.copy(
+                            submitting = false,
+                            error = "Your sign-in session expired. Request a new code.",
+                            verificationPending = false
+                        )
+                    }
+                    return@launch
+                }
+
+                pendingSignIn.verifyCode(code.trim())
+                    .onSuccess {
+                        _uiState.update {
+                            it.copy(
+                                submitting = false,
+                                signedIn = true,
+                                verificationPending = false,
+                                message = "You're signed in."
+                            )
+                        }
+                    }.onFailure { failure ->
+                        _uiState.update {
+                            it.copy(submitting = false, error = failure.errorMessage)
+                        }
+                    }
+            }
         }
     }
 
@@ -161,22 +187,17 @@ class AuthViewModel : ViewModel() {
                     }
                 }.onFailure { failure ->
                     _uiState.update {
-                        it.copy(
-                            submitting = false,
-                            error = failure.errorMessage
-                        )
+                        it.copy(submitting = false, error = failure.errorMessage)
                     }
                 }
         }
     }
 
-    private fun validate(email: String, password: String): Boolean {
-        val message = when {
-            !email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) ->
-                "Enter a valid email address."
-            password.length < 8 ->
-                "Your password must contain at least 8 characters."
-            else -> null
+    private fun validateEmail(email: String): Boolean {
+        val message = if (!email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
+            "Enter a valid email address."
+        } else {
+            null
         }
         _uiState.update { it.copy(error = message) }
         return message == null
