@@ -56,9 +56,8 @@ class RadarDashboardViewModel : ViewModel() {
     }
 
     private suspend fun ensureWorkspaceReady() {
-        if (countRows("workspace_members") > 0) return
-
-        // First-time Clerk users are provisioned by a trusted Supabase Edge Function.
+        // The function is idempotent: existing workspace members pass through,
+        // while first-time Clerk users are provisioned before any RLS query.
         // The service-role key never leaves the Supabase environment.
         SupabaseClientProvider.client.functions.invoke("clerk-account-bootstrap")
 
