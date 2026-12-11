@@ -179,6 +179,7 @@ class JobChatViewModel : ViewModel() {
             searchStatus = null
         )
 
+        val generation = sessionGeneration
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -191,6 +192,7 @@ class JobChatViewModel : ViewModel() {
                     ).body<JsonObject>()
                 }
 
+                if (generation != sessionGeneration) return@launch
                 val sessionId = result.string("search_session_id")
                 val searchReady = result.boolean("search_ready")
                 _uiState.value = _uiState.value.copy(
@@ -213,11 +215,12 @@ class JobChatViewModel : ViewModel() {
                 )
 
                 if (searchReady && !sessionId.isNullOrBlank()) {
-                    validateSources(sessionId)
+                    validateSources(sessionId, generation)
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (generation != sessionGeneration) return@launch
                 // The Edge Function saves the user message before contacting the AI provider.
                 // Recover the server-created conversation ID if the provider call fails.
                 val recovered = runCatching {
@@ -225,6 +228,7 @@ class JobChatViewModel : ViewModel() {
                         conversationRepository.loadLatestConversation()
                     }
                 }.getOrNull()
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     messages = recovered?.messages?.takeIf { it.isNotEmpty() } ?: _uiState.value.messages,
                     conversationId = recovered?.id ?: current.conversationId,
@@ -235,7 +239,7 @@ class JobChatViewModel : ViewModel() {
         }
     }
 
-    private suspend fun validateSources(sessionId: String) {
+    private suspend fun validateSources(sessionId: String, generation: Long) {
         _uiState.value = _uiState.value.copy(isPreparing = true, error = null)
         try {
             val response = withContext(Dispatchers.IO) {
@@ -248,6 +252,7 @@ class JobChatViewModel : ViewModel() {
                 ).body<JsonObject>()
             }
 
+            if (generation != sessionGeneration) return
             val sources = response.array("sources").mapNotNull { element ->
                 val row = element as? JsonObject ?: return@mapNotNull null
                 val actorId = row.string("actor_registry_id") ?: return@mapNotNull null
@@ -275,6 +280,7 @@ class JobChatViewModel : ViewModel() {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            if (generation != sessionGeneration) return
             _uiState.value = _uiState.value.copy(
                 isPreparing = false,
                 error = "Your search brief was saved, but live source validation failed. No paid searches have started."
@@ -289,6 +295,7 @@ class JobChatViewModel : ViewModel() {
         if (selected.isEmpty() || sessionId.isNullOrBlank() ||
             current.isApproving || current.approvalId != null || current.executionStarted) return
 
+        val generation = sessionGeneration
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isApproving = true, error = null)
             try {
@@ -306,6 +313,7 @@ class JobChatViewModel : ViewModel() {
                         }
                     ).body<JsonObject>()
                 }
+                if (generation != sessionGeneration) return@launch
                 val approvalId = response.string("approval_id")
                     ?: throw IllegalStateException("Approval ID was not returned.")
                 _uiState.value = _uiState.value.copy(
@@ -318,6 +326,7 @@ class JobChatViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isApproving = false,
                     error = "Cost approval could not be recorded. No paid search has started. Validate sources again and review the selected budget."
@@ -333,6 +342,7 @@ class JobChatViewModel : ViewModel() {
         if (sessionId.isNullOrBlank() || approvalId.isNullOrBlank() ||
             current.isExecuting || current.executionStarted) return
 
+        val generation = sessionGeneration
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isExecuting = true, error = null)
             try {
@@ -346,6 +356,7 @@ class JobChatViewModel : ViewModel() {
                         }
                     ).body<JsonObject>()
                 }
+                if (generation != sessionGeneration) return@launch
                 val started = response.boolean("execution_started")
                 val runs = response.array("runs")
                 val summary = runs.joinToString(" • ") { item ->
@@ -367,6 +378,7 @@ class JobChatViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isExecuting = false,
                     error = "Execution could not be confirmed. Check the run ledger before retrying to avoid duplicate charges."
@@ -381,6 +393,7 @@ class JobChatViewModel : ViewModel() {
         if (sessionId.isNullOrBlank() || !current.executionStarted ||
             current.isCollecting || current.isExecuting) return
 
+        val generation = sessionGeneration
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isCollecting = true, error = null)
             try {
@@ -393,6 +406,7 @@ class JobChatViewModel : ViewModel() {
                         }
                     ).body<JsonObject>()
                 }
+                if (generation != sessionGeneration) return@launch
                 val found = response.int("results_found") ?: 0
                 val status = response.string("status") ?: "unknown"
                 val runs = response.array("run_results")
@@ -413,6 +427,7 @@ class JobChatViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isCollecting = false,
                     error = "Could not refresh the search results. Existing actor runs were not resubmitted."
