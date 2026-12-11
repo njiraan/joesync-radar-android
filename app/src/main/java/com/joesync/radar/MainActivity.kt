@@ -251,12 +251,14 @@ private fun JoeSyncRadarRoot(
                     onSelectSignUp = onSelectSignUp
                 )
             }
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = "OPPORTUNITY INTELLIGENCE",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (!(state.signedIn && onboardingState.completed && activePage == "chat")) {
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    text = "OPPORTUNITY INTELLIGENCE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
