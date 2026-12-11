@@ -93,8 +93,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
             } catch (error: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = error.message?.take(220)
-                        ?: "Unable to load workspace setup. Check your connection and retry."
+                    error = onboardingErrorHint(error, "load")
                 )
             }
         }
@@ -168,8 +167,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
             } catch (error: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
-                    error = error.message?.take(220)
-                        ?: "Unable to save your workspace setup. Please try again."
+                    error = onboardingErrorHint(error, "save")
                 )
             }
         }
@@ -180,10 +178,41 @@ class WorkspaceOnboardingViewModel : ViewModel() {
         form.industry.isBlank() -> "Enter the industry you want Radar to focus on."
         form.businessDescription.isBlank() -> "Describe your company, role or investment thesis."
         form.targetAudience.isBlank() -> "Describe the businesses or people you want to find."
+        form.profession.length > 120 -> "Role or profession is too long. Keep it within 120 characters."
+        form.industry.length > 120 -> "Industry is too long. Keep it within 120 characters."
+        form.businessDescription.length > 4000 -> "Company, role or investment thesis is too long. Keep it within 4,000 characters."
+        form.targetAudience.length > 2000 -> "Target companies or people description is too long. Keep it within 2,000 characters."
+        form.qualificationInstructions.length > 4000 -> "Qualification instructions are too long. Keep them within 4,000 characters."
+        form.writingTone.length > 60 -> "Outreach writing tone is too long. Keep it within 60 characters."
         form.problemsToDetect.toEntries().isEmpty() -> "Add at least one business problem Radar should detect."
         form.buyingSignals.toEntries().isEmpty() -> "Add at least one buying signal."
         form.targetCountries.toEntries().isEmpty() -> "Add at least one target country."
         else -> null
+    }
+
+    private fun onboardingErrorHint(error: Exception, action: String): String {
+        val details = error.message.orEmpty()
+        val normalized = details.lowercase()
+
+        return when {
+            "workspace_profile_text_limits" in normalized ->
+                "Some profile text exceeds the database limit. Role and industry allow 120 characters each; target audience allows 2,000; company description and qualification instructions allow 4,000. Shorten the relevant field and try again."
+            "workspace_profile_tone_length" in normalized ->
+                "Outreach writing tone must be 60 characters or fewer. Shorten that field and try again."
+            "42501" in normalized || "permission denied" in normalized || "row-level security" in normalized ->
+                "Radar couldn't access this workspace profile. Check that you're signed in to the correct account, then reload setup. If it continues, contact support."
+            "23503" in normalized || "foreign key" in normalized ->
+                "The workspace reference is no longer valid. Reload workspace setup to refresh your account connection."
+            "23505" in normalized || "unique constraint" in normalized ->
+                "This profile conflicts with an existing record. Reload setup and try again."
+            "401" in normalized || "jwt" in normalized || "token" in normalized ->
+                "Your secure session may have expired. Sign in again, then retry."
+            else -> if (action == "load") {
+                "Unable to load workspace setup. Check your internet connection and try Reload workspace setup. If it continues, sign out and sign in again."
+            } else {
+                "Unable to save workspace setup. Check your internet connection and retry. Your entered details are still on this screen; if it continues, reload only after copying any long text you want to keep."
+            }
+        }
     }
 
     private fun String.toEntries(): List<String> =
