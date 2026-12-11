@@ -7,6 +7,7 @@ import io.github.jan.supabase.functions.functions
 import io.ktor.client.call.body
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -82,16 +83,21 @@ class JobChatViewModel : ViewModel() {
     val uiState = _uiState.asStateFlow()
     private val conversationRepository = JobConversationRepository()
     private var historyLoadAttempted = false
+    private var historyLoadJob: Job? = null
+    private var sessionGeneration = 0L
 
     fun loadLatestConversation(force: Boolean = false) {
         if (historyLoadAttempted && !force) return
         historyLoadAttempted = true
-        viewModelScope.launch {
+        val generation = sessionGeneration
+        historyLoadJob?.cancel()
+        historyLoadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoadingHistory = true, error = null)
             try {
                 val conversation = withContext(Dispatchers.IO) {
                     conversationRepository.loadLatestConversation()
                 }
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = if (conversation == null) {
                     JobChatUiState(isLoadingHistory = false)
                 } else {
@@ -112,6 +118,7 @@ class JobChatViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
                 historyLoadAttempted = false
                 _uiState.value = _uiState.value.copy(
                     isLoadingHistory = false,
@@ -122,6 +129,9 @@ class JobChatViewModel : ViewModel() {
     }
 
     fun clearSession() {
+        sessionGeneration += 1
+        historyLoadJob?.cancel()
+        historyLoadJob = null
         historyLoadAttempted = false
         _uiState.value = JobChatUiState()
     }
