@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,26 +38,38 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.joesync.radar.auth.AuthUiState
 import com.joesync.radar.auth.AuthViewModel
+import com.joesync.radar.dashboard.DashboardPanel
+import com.joesync.radar.dashboard.RadarDashboardUiState
+import com.joesync.radar.dashboard.RadarDashboardViewModel
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 
 class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
+    private val dashboardViewModel: RadarDashboardViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            var darkMode by rememberSaveable { mutableStateOf(false) }
+            var darkMode by rememberSaveable { mutableStateOf(true) }
             val state by authViewModel.uiState.collectAsStateWithLifecycle()
+            val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(state.signedIn) {
+                if (state.signedIn) dashboardViewModel.refresh()
+            }
+
             JoeSyncRadarTheme(darkTheme = darkMode) {
                 JoeSyncRadarRoot(
                     state = state,
+                    dashboardState = dashboardState,
                     darkMode = darkMode,
                     onToggleTheme = { darkMode = !darkMode },
                     onSignIn = authViewModel::signIn,
                     onSignUp = authViewModel::signUp,
                     onVerify = authViewModel::verifyEmail,
                     onSelectSignUp = authViewModel::selectSignUp,
-                    onSignOut = authViewModel::signOut
+                    onSignOut = authViewModel::signOut,
+                    onRefreshDashboard = dashboardViewModel::refresh
                 )
             }
         }
@@ -66,13 +79,15 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun JoeSyncRadarRoot(
     state: AuthUiState,
+    dashboardState: RadarDashboardUiState,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String) -> Unit,
     onVerify: (String) -> Unit,
     onSelectSignUp: (Boolean) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onRefreshDashboard: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -93,7 +108,11 @@ private fun JoeSyncRadarRoot(
             Spacer(Modifier.height(32.dp))
             when {
                 !state.initialized -> LoadingPanel()
-                state.signedIn -> SignedInPanel(onSignOut)
+                state.signedIn -> DashboardPanel(
+                    state = dashboardState,
+                    onRefresh = onRefreshDashboard,
+                    onSignOut = onSignOut
+                )
                 else -> AuthPanel(
                     state = state,
                     onSignIn = onSignIn,
@@ -145,21 +164,6 @@ private fun LoadingPanel() {
         contentAlignment = Alignment.Center
     ) {
         CircularProgressIndicator()
-    }
-}
-
-@Composable
-private fun SignedInPanel(onSignOut: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text("You're signed in", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text("Your JoeSync Radar workspace is ready.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
-            Text("Sign out")
-        }
     }
 }
 
