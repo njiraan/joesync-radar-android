@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.query.Count
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -11,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 
 data class RadarDashboardUiState(
     val isLoading: Boolean = false,
@@ -30,6 +30,7 @@ class RadarDashboardViewModel : ViewModel() {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             try {
                 val metrics = withContext(Dispatchers.IO) {
+                    ensureWorkspaceReady()
                     coroutineScope {
                         listOf(
                             async { countRows("opportunities") },
@@ -51,6 +52,20 @@ class RadarDashboardViewModel : ViewModel() {
                         ?: "Unable to load your workspace data. Check your connection and try again."
                 )
             }
+        }
+    }
+
+    private suspend fun ensureWorkspaceReady() {
+        if (countRows("workspace_members") > 0) return
+
+        // First-time Clerk users are provisioned by a trusted Supabase Edge Function.
+        // The service-role key never leaves the Supabase environment.
+        SupabaseClientProvider.client.functions.invoke("clerk-account-bootstrap")
+
+        if (countRows("workspace_members") == 0) {
+            throw IllegalStateException(
+                "Your account does not have a workspace yet. Complete account setup and try again."
+            )
         }
     }
 
