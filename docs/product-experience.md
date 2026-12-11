@@ -94,15 +94,16 @@ The existing Supabase functions are:
 
 The Android app authenticates with Clerk and calls Supabase using the active Clerk session JWT. Service-role keys, Apify credentials and AI provider secrets remain server-side.
 
-## Delivery sequence
+## Delivery roadmap
 
-1. Chat-first Android shell and live assistant integration.
-2. Source readiness preview, source selection, exact cost preview and explicit approval UI.
-3. Separate execution action, run monitoring and result collection.
-4. Job-results feed with legitimacy and candidate-fit evidence.
-5. Saved Jobs and manual application tracker.
-6. Tailored application/outreach drafting, always with manual send.
-7. Candidate profile editor and transparent preference learning controls.
-8. Full integration, RLS isolation, Android CI and real-device acceptance tests.
+The project uses seven permanent delivery phases. The canonical phase definitions, current checkpoint and acceptance criteria live in [MASTER-ROADMAP.md](MASTER-ROADMAP.md). Subtasks use decimal numbering (for example, 4.2); implementation tasks do not create or renumber phases.
 
-Do not merge to `main` until the relevant phase passes its acceptance checks and the product owner approves.
+1. Foundation and identity.
+2. Android application shell and CI.
+3. Authenticated backend integration.
+4. Job discovery engine.
+5. AI intelligence and opportunity qualification.
+6. Opportunities and application management.
+7. End-to-end acceptance and release.
+
+A phase is complete only when its acceptance criteria pass. Fix failures within the current phase, do not renumber the roadmap, and do not merge to `main` until acceptance passes and the product owner approves.
