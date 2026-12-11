@@ -112,13 +112,22 @@ class QueryLibraryViewModel : ViewModel() {
 
                     val sources = sourceRows.mapNotNull { row ->
                         val actorId = row.value("apify_actor_id")
-                        if (actorId.isBlank()) null else QuerySourceOption(
-                            actorId = actorId,
-                            name = row.value("actor_name").ifBlank { actorId },
-                            platform = row.value("platform"),
-                            purpose = row.value("purpose"),
-                            countries = row.arrayValue("supported_countries")
-                        )
+                        val testStatus = row.value("test_status")
+                        if (
+                            actorId.isBlank() ||
+                            !row.value("config_validation_status").equals("Valid", ignoreCase = true) ||
+                            testStatus !in setOf("Free Tier Ready", "Tested - Pass")
+                        ) {
+                            null
+                        } else {
+                            QuerySourceOption(
+                                actorId = actorId,
+                                name = row.value("actor_name").ifBlank { actorId },
+                                platform = row.value("platform"),
+                                purpose = row.value("purpose"),
+                                countries = row.arrayValue("supported_countries")
+                            )
+                        }
                     }.sortedBy { it.platform }
 
                     val countryNames = countries.associate { it.code to it.name }
