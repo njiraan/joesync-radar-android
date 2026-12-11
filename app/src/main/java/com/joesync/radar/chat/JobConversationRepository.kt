@@ -9,7 +9,10 @@ import kotlinx.serialization.json.jsonPrimitive
 
 data class PersistedConversation(
     val id: String,
-    val messages: List<ChatMessage>
+    val messages: List<ChatMessage>,
+    val searchSessionId: String? = null,
+    val searchStatus: String? = null,
+    val resultsFound: Int? = null
 )
 
 /**
@@ -39,7 +42,22 @@ class JobConversationRepository {
             .decodeList<JsonObject>()
             .mapNotNull { it.toChatMessageOrNull() }
 
-        return PersistedConversation(conversationId, messages)
+        val latestSearch = client.from("job_search_sessions")
+            .select {
+                filter { eq("conversation_id", conversationId) }
+                order("created_at", Order.DESCENDING)
+                limit(1)
+            }
+            .decodeList<JsonObject>()
+            .firstOrNull()
+
+        return PersistedConversation(
+            id = conversationId,
+            messages = messages,
+            searchSessionId = latestSearch?.stringValue("id"),
+            searchStatus = latestSearch?.stringValue("status"),
+            resultsFound = latestSearch?.stringValue("results_found")?.toIntOrNull()
+        )
     }
 }
 
