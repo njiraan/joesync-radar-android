@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -70,7 +71,7 @@ class SourceRegistryViewModel : ViewModel() {
 }
 
 private fun JsonObject.toRadarSource(): RadarSource? {
-    fun text(key: String): String = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+    fun text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
     fun flag(key: String): Boolean = text(key).toBooleanStrictOrNull() ?: false
     fun number(key: String): Int = text(key).toIntOrNull() ?: 0
 
