@@ -13,7 +13,7 @@ Phase 1 is in progress. The native Kotlin/Compose scaffold, Clerk authentication
 - Kotlin and Jetpack Compose with Material 3
 - Android Gradle Plugin 9.5.0
 - Gradle 9.6.0
-- JDK 17; compile and target SDK 36; minimum SDK 26
+- JDK 17; compile SDK 37, target SDK 36, minimum SDK 26
 - Clerk Android API SDK
 - Supabase Kotlin client with PostgREST
 - GitHub Actions for lint, tests, and debug APK builds
@@ -28,7 +28,7 @@ Phase 1 is in progress. The native Kotlin/Compose scaffold, Clerk authentication
 
 ## Build
 
-Open the project in a compatible Android Studio release and allow Gradle sync. From a terminal with JDK 17 and Android SDK Platform 36:
+Open the project in a compatible Android Studio release and allow Gradle sync. Install Android SDK Platform 37 and Build Tools 36.0.0, with JDK 17:
 
     ./gradlew lintDebug testDebugUnitTest assembleDebug
 
