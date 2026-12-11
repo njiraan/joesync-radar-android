@@ -41,7 +41,7 @@ fun WorkspaceOnboardingPanel(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Set the market context and opportunity signals Radar should use. You can edit this profile later.",
+            text = "Set the market context and opportunity signals Radar should use to discover and qualify relevant opportunities.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
