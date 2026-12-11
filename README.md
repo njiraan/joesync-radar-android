@@ -2,29 +2,33 @@
 
 **Discover. Qualify. Pursue.**
 
-Native Android opportunity-intelligence application. This repository is the new Android client; the existing JS-01 repository remains the reference for current workflows and backend behavior.
+Native Android opportunity-intelligence application. This repository is the native Android client; the existing JS-01 repository remains the reference for current workflows and backend behavior.
 
 ## Current status
 
-Phase 1: native foundation and authentication. This commit creates the Android scaffold only. Clerk authentication, Supabase access, discovery, and the final product UI are not implemented yet.
+Phase 1 is in progress. The native Kotlin/Compose scaffold, Clerk authentication flow, and Clerk-session-backed Supabase Data API client have been implemented. The remaining acceptance work is CI/build verification, live authentication and database authorization tests, and user/workspace isolation checks.
 
 ## Stack
 
-- Kotlin and Android built-in Kotlin support
-- Jetpack Compose and Material 3
+- Kotlin and Jetpack Compose with Material 3
 - Android Gradle Plugin 9.5.0
 - Gradle 9.6.0
 - JDK 17; compile and target SDK 36; minimum SDK 26
+- Clerk Android API SDK
+- Supabase Kotlin client with PostgREST
 - GitHub Actions for lint, tests, and debug APK builds
 
 ## Identity
 
 - App name: JoeSync Radar
 - Application ID: com.joesync.radar
+- Clerk owns user authentication.
+- Supabase receives the active Clerk session JWT for Data API authorization.
+- Only publishable/client configuration belongs in the Android app. Secret keys and privileged operations remain server-side.
 
 ## Build
 
-Open in Android Studio Rabbit 3 or a compatible release and allow Gradle sync. From a terminal with JDK 17 and Android SDK 37:
+Open the project in a compatible Android Studio release and allow Gradle sync. From a terminal with JDK 17 and Android SDK Platform 36:
 
     ./gradlew lintDebug testDebugUnitTest assembleDebug
 
