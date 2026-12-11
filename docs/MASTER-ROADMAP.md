@@ -129,8 +129,8 @@ This is an installable Android app, not a hosted web app or a job board. Kotlin 
 ## Current checkpoint
 
 - **Phase 1:** implementation exists; authenticated real-device and RLS acceptance still needs proof.
-- **Phase 2:** lint, unit tests and debug APK assembly have passed on the previous run. Emulator boot failed because Linux software CPU emulation was not explicitly enabled. The CI workflow has been updated to enable it; the replacement run is in progress. Phase 2 is not complete until emulator tests and artifact uploads pass.
-- **Phase 3:** core Edge Functions and Android client integration exist; authenticated Android end-to-end and multi-user isolation tests remain.
+- **Phase 2:** lint, unit tests, debug APK assembly, Android 15 emulator UI tests and screenshot/APK artifact uploads passed in CI run #132 and PR validation run #133. The current gap is explicit acceptance coverage for navigation and state retention across configuration changes and app relaunch. Phase 2 is not complete until those behaviors are tested.
+- **Phase 3:** conversation/message/latest-search restoration is implemented. A sign-out race was identified and fixed by cancelling the in-flight history load and guarding state updates with a session generation. Authenticated Android end-to-end persistence, token refresh and multi-user RLS isolation tests remain.
 - **Phases 4–7:** implementation and acceptance work remains as detailed above.
 
 ## Operating rules
