@@ -100,6 +100,12 @@ class JobChatViewModel : ViewModel() {
                             JobChatUiState().messages
                         },
                         conversationId = conversation.id,
+                        searchSessionId = conversation.searchSessionId,
+                        searchStatus = conversation.searchStatus,
+                        resultsFound = conversation.resultsFound,
+                        status = conversation.searchSessionId?.let {
+                            "Restored your latest search session. Current status: ${conversation.searchStatus ?: "unknown"}."
+                        },
                         isLoadingHistory = false
                     )
                 }
