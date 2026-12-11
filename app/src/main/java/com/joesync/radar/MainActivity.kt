@@ -52,6 +52,10 @@ import com.joesync.radar.onboarding.WorkspaceOnboardingForm
 import com.joesync.radar.onboarding.WorkspaceOnboardingPanel
 import com.joesync.radar.onboarding.WorkspaceOnboardingUiState
 import com.joesync.radar.onboarding.WorkspaceOnboardingViewModel
+import com.joesync.radar.queries.NewSearchQuery
+import com.joesync.radar.queries.QueryLibraryPanel
+import com.joesync.radar.queries.QueryLibraryUiState
+import com.joesync.radar.queries.QueryLibraryViewModel
 import com.joesync.radar.sources.SourceRegistryUiState
 import com.joesync.radar.sources.SourceRegistryViewModel
 import com.joesync.radar.sources.SourcesPanel
@@ -62,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private val dashboardViewModel: RadarDashboardViewModel by viewModels()
     private val onboardingViewModel: WorkspaceOnboardingViewModel by viewModels()
     private val sourcesViewModel: SourceRegistryViewModel by viewModels()
+    private val queryLibraryViewModel: QueryLibraryViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +76,7 @@ class MainActivity : ComponentActivity() {
             val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
             val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
             val sourcesState by sourcesViewModel.uiState.collectAsStateWithLifecycle()
+            val queryLibraryState by queryLibraryViewModel.uiState.collectAsStateWithLifecycle()
             var activePage by rememberSaveable { mutableStateOf("dashboard") }
 
             LaunchedEffect(state.signedIn) {
@@ -81,6 +87,7 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(state.signedIn, activePage) {
                 if (state.signedIn && activePage == "sources") sourcesViewModel.load()
+                if (state.signedIn && activePage == "queries") queryLibraryViewModel.load()
                 if (!state.signedIn) activePage = "dashboard"
             }
 
@@ -90,6 +97,7 @@ class MainActivity : ComponentActivity() {
                     dashboardState = dashboardState,
                     onboardingState = onboardingState,
                     sourcesState = sourcesState,
+                    queryLibraryState = queryLibraryState,
                     activePage = activePage,
                     darkMode = darkMode,
                     onToggleTheme = { darkMode = !darkMode },
@@ -104,6 +112,12 @@ class MainActivity : ComponentActivity() {
                     onOpenSources = { activePage = "sources" },
                     onBackFromSources = { activePage = "dashboard" },
                     onRefreshSources = sourcesViewModel::load,
+                    onOpenQueries = { activePage = "queries" },
+                    onBackFromQueries = { activePage = "dashboard" },
+                    onRefreshQueries = queryLibraryViewModel::load,
+                    onCreateQuery = queryLibraryViewModel::create,
+                    onSetQueryActive = queryLibraryViewModel::setActive,
+                    onDeleteQuery = queryLibraryViewModel::delete,
                     onUpdateOnboardingForm = onboardingViewModel::updateForm,
                     onSaveOnboarding = onboardingViewModel::save,
                     onRetryOnboarding = onboardingViewModel::load
@@ -119,6 +133,7 @@ private fun JoeSyncRadarRoot(
     dashboardState: RadarDashboardUiState,
     onboardingState: WorkspaceOnboardingUiState,
     sourcesState: SourceRegistryUiState,
+    queryLibraryState: QueryLibraryUiState,
     activePage: String,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
@@ -133,6 +148,12 @@ private fun JoeSyncRadarRoot(
     onOpenSources: () -> Unit,
     onBackFromSources: () -> Unit,
     onRefreshSources: () -> Unit,
+    onOpenQueries: () -> Unit,
+    onBackFromQueries: () -> Unit,
+    onRefreshQueries: () -> Unit,
+    onCreateQuery: (NewSearchQuery) -> Unit,
+    onSetQueryActive: (String, Boolean) -> Unit,
+    onDeleteQuery: (String) -> Unit,
     onUpdateOnboardingForm: (WorkspaceOnboardingForm) -> Unit,
     onSaveOnboarding: () -> Unit,
     onRetryOnboarding: () -> Unit
@@ -162,11 +183,20 @@ private fun JoeSyncRadarRoot(
                     onRefresh = onRefreshSources,
                     onBack = onBackFromSources
                 )
+                state.signedIn && onboardingState.completed && activePage == "queries" -> QueryLibraryPanel(
+                    state = queryLibraryState,
+                    onRefresh = onRefreshQueries,
+                    onBack = onBackFromQueries,
+                    onCreate = onCreateQuery,
+                    onSetActive = onSetQueryActive,
+                    onDelete = onDeleteQuery
+                )
                 state.signedIn && onboardingState.completed -> DashboardPanel(
                     state = dashboardState,
                     onRefresh = onRefreshDashboard,
                     onSignOut = onSignOut,
-                    onOpenSources = onOpenSources
+                    onOpenSources = onOpenSources,
+                    onOpenQueries = onOpenQueries
                 )
                 state.signedIn -> WorkspaceOnboardingPanel(
                     state = onboardingState,
