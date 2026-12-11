@@ -12,11 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -27,11 +28,17 @@ data class ChatMessage(
 )
 
 data class DiscoverySourcePreview(
+    val actorRegistryId: String,
     val name: String,
     val platform: String,
     val readiness: String,
     val blockers: List<String>,
-    val maxRunCostUsd: String
+    val maxRunCostUsd: Double,
+    val approvalCostUsd: Double,
+    val plannedRunCount: Int,
+    val countryScope: String,
+    val firstPaidRunIsTest: Boolean,
+    val selected: Boolean = false
 )
 
 data class JobChatUiState(
@@ -45,13 +52,29 @@ data class JobChatUiState(
     val draft: String = "",
     val isSending: Boolean = false,
     val isPreparing: Boolean = false,
+    val isApproving: Boolean = false,
+    val isExecuting: Boolean = false,
+    val isCollecting: Boolean = false,
     val conversationId: String? = null,
     val searchSessionId: String? = null,
     val sources: List<DiscoverySourcePreview> = emptyList(),
+    val approvalId: String? = null,
+    val approvalExpiresAt: String? = null,
+    val approvedTotalCapUsd: Double? = null,
+    val executionStarted: Boolean = false,
+    val runStatusSummary: String? = null,
+    val resultsFound: Int? = null,
+    val searchStatus: String? = null,
     val assistantIntent: String? = null,
     val error: String? = null,
     val status: String? = null
-)
+) {
+    val selectedSources: List<DiscoverySourcePreview>
+        get() = sources.filter { it.selected && it.readiness == "ready_for_explicit_approval" }
+
+    val selectedMaximumSpendUsd: Double
+        get() = selectedSources.sumOf { it.approvalCostUsd }
+}
 
 class JobChatViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(JobChatUiState())
@@ -61,60 +84,80 @@ class JobChatViewModel : ViewModel() {
         _uiState.value = _uiState.value.copy(draft = value, error = null)
     }
 
+    fun toggleSourceSelection(actorRegistryId: String, selected: Boolean) {
+        val current = _uiState.value
+        if (current.approvalId != null || current.executionStarted) return
+        _uiState.value = current.copy(
+            sources = current.sources.map {
+                if (it.actorRegistryId == actorRegistryId && it.readiness == "ready_for_explicit_approval") {
+                    it.copy(selected = selected)
+                } else it
+            },
+            error = null
+        )
+    }
+
     fun sendMessage(suggestedMessage: String? = null) {
         val current = _uiState.value
         val message = (suggestedMessage ?: current.draft).trim()
-        if (message.isBlank() || current.isSending || current.isPreparing) return
+        if (message.isBlank() || current.isSending || current.isPreparing ||
+            current.isApproving || current.isExecuting || current.isCollecting) return
 
-        val userMessage = ChatMessage(
-            id = "local-${System.nanoTime()}",
-            role = "user",
-            content = message
-        )
         _uiState.value = current.copy(
-            messages = current.messages + userMessage,
+            messages = current.messages + ChatMessage(
+                id = "local-${System.nanoTime()}",
+                role = "user",
+                content = message
+            ),
             draft = "",
             isSending = true,
             error = null,
             status = null,
-            sources = emptyList()
+            sources = emptyList(),
+            approvalId = null,
+            approvalExpiresAt = null,
+            approvedTotalCapUsd = null,
+            executionStarted = false,
+            runStatusSummary = null,
+            resultsFound = null,
+            searchStatus = null
         )
 
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val response = SupabaseClientProvider.client.functions.invoke(
+                    SupabaseClientProvider.client.functions.invoke(
                         function = "job-assistant",
                         body = buildJsonObject {
                             put("message", message)
                             current.conversationId?.let { put("conversation_id", it) }
                         }
-                    )
-                    response.body<JsonObject>()
+                    ).body<JsonObject>()
                 }
 
-                val conversationId = result.string("conversation_id") ?: current.conversationId
-                val assistantText = result.string("assistant_message")
-                    ?: "I couldn't read the assistant response. Please try again."
-                val intent = result.string("intent")
-                val searchReady = result.boolean("search_ready")
                 val sessionId = result.string("search_session_id")
-
+                val searchReady = result.boolean("search_ready")
                 _uiState.value = _uiState.value.copy(
                     messages = _uiState.value.messages + ChatMessage(
                         id = result.string("message_id") ?: "assistant-${System.nanoTime()}",
                         role = "assistant",
-                        content = assistantText
+                        content = result.string("assistant_message")
+                            ?: "I couldn't read the assistant response. Please try again."
                     ),
-                    conversationId = conversationId,
-                    searchSessionId = sessionId,
-                    assistantIntent = intent,
+                    conversationId = result.string("conversation_id") ?: current.conversationId,
+                    searchSessionId = sessionId ?: current.searchSessionId,
+                    assistantIntent = result.string("intent"),
                     isSending = false,
-                    status = if (searchReady) "Your search brief is ready. Checking which sources are available…" else null
+                    status = when {
+                        searchReady && !sessionId.isNullOrBlank() -> "Your search brief is ready. Validating live discovery sources…"
+                        searchReady -> "The assistant prepared a search brief, but the backend did not return a search session. Please try again."
+                        else -> null
+                    },
+                    error = result.string("search_session_error")?.let { "The search brief could not be saved: $it" }
                 )
 
                 if (searchReady && !sessionId.isNullOrBlank()) {
-                    prepareSources(sessionId)
+                    validateSources(sessionId)
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -127,44 +170,189 @@ class JobChatViewModel : ViewModel() {
         }
     }
 
-    private suspend fun prepareSources(sessionId: String) {
+    private suspend fun validateSources(sessionId: String) {
         _uiState.value = _uiState.value.copy(isPreparing = true, error = null)
         try {
             val response = withContext(Dispatchers.IO) {
                 SupabaseClientProvider.client.functions.invoke(
-                    function = "job-discovery",
+                    function = "job-execution",
                     body = buildJsonObject {
-                        put("mode", "prepare")
+                        put("mode", "validate")
                         put("search_session_id", sessionId)
                     }
                 ).body<JsonObject>()
             }
 
-            val sources = response.array("sources").mapNotNull { item ->
-                val row = item as? JsonObject ?: return@mapNotNull null
+            val sources = response.array("sources").mapNotNull { element ->
+                val row = element as? JsonObject ?: return@mapNotNull null
+                val actorId = row.string("actor_registry_id") ?: return@mapNotNull null
                 DiscoverySourcePreview(
+                    actorRegistryId = actorId,
                     name = row.string("actor_name") ?: row.string("actor_id") ?: "Discovery source",
                     platform = row.string("platform") ?: "Other",
                     readiness = row.string("readiness") ?: "blocked",
                     blockers = row.array("blockers").mapNotNull { it.jsonPrimitive.contentOrNull },
-                    maxRunCostUsd = row.numberString("max_run_cost_usd") ?: "Not available"
+                    maxRunCostUsd = row.double("max_run_cost_usd") ?: 0.0,
+                    approvalCostUsd = row.double("approval_cost_if_selected_usd") ?: 0.0,
+                    plannedRunCount = row.int("planned_run_count") ?: 1,
+                    countryScope = row.string("country_scope") ?: "Country eligibility must be verified from the listing.",
+                    firstPaidRunIsTest = row.boolean("first_paid_run_is_test")
                 )
             }
-
             val ready = response.int("sources_ready_for_approval") ?: 0
             val blocked = response.int("sources_blocked") ?: 0
+            val total = response.double("approval_preview.total_cap_usd") ?: 0.0
             _uiState.value = _uiState.value.copy(
                 isPreparing = false,
                 sources = sources,
-                status = "Source check complete: $ready ready for review, $blocked blocked. No paid searches have started."
+                status = "Live validation complete: $ready sources ready for approval, $blocked blocked. No paid searches have started. The maximum across all ready sources is ${total.money()} USD; selecting sources determines your actual approval cap."
             )
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             _uiState.value = _uiState.value.copy(
                 isPreparing = false,
-                error = "Your search brief was saved, but source preparation failed. You can retry by sending a follow-up message."
+                error = "Your search brief was saved, but live source validation failed. No paid searches have started."
             )
+        }
+    }
+
+    fun approveSelectedSources() {
+        val current = _uiState.value
+        val selected = current.selectedSources
+        val sessionId = current.searchSessionId
+        if (selected.isEmpty() || sessionId.isNullOrBlank() ||
+            current.isApproving || current.approvalId != null || current.executionStarted) return
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isApproving = true, error = null)
+            try {
+                val total = selected.sumOf { it.approvalCostUsd }.round4()
+                val response = withContext(Dispatchers.IO) {
+                    SupabaseClientProvider.client.functions.invoke(
+                        function = "job-execution",
+                        body = buildJsonObject {
+                            put("mode", "approve")
+                            put("search_session_id", sessionId)
+                            put("actor_registry_ids", buildJsonArray {
+                                selected.forEach { add(JsonPrimitive(it.actorRegistryId)) }
+                            })
+                            put("approved_total_cap_usd", total)
+                        }
+                    ).body<JsonObject>()
+                }
+                val approvalId = response.string("approval_id")
+                    ?: throw IllegalStateException("Approval ID was not returned.")
+                _uiState.value = _uiState.value.copy(
+                    isApproving = false,
+                    approvalId = approvalId,
+                    approvalExpiresAt = response.string("expires_at"),
+                    approvedTotalCapUsd = response.double("approved_total_cap_usd") ?: total,
+                    status = "Cost approval recorded. No Apify actor has started. This approval expires in 15 minutes; execution is a separate action."
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isApproving = false,
+                    error = "Cost approval could not be recorded. No paid search has started. Validate sources again and review the selected budget."
+                )
+            }
+        }
+    }
+
+    fun executeApprovedSearch() {
+        val current = _uiState.value
+        val sessionId = current.searchSessionId
+        val approvalId = current.approvalId
+        if (sessionId.isNullOrBlank() || approvalId.isNullOrBlank() ||
+            current.isExecuting || current.executionStarted) return
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isExecuting = true, error = null)
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    SupabaseClientProvider.client.functions.invoke(
+                        function = "job-execution",
+                        body = buildJsonObject {
+                            put("mode", "execute")
+                            put("search_session_id", sessionId)
+                            put("approval_id", approvalId)
+                        }
+                    ).body<JsonObject>()
+                }
+                val started = response.boolean("execution_started")
+                val runs = response.array("runs")
+                val summary = runs.joinToString(" • ") { item ->
+                    val row = item as? JsonObject
+                    val status = row?.string("status") ?: "unknown"
+                    val runId = row?.string("apify_run_id") ?: row?.string("id") ?: "run"
+                    "$runId: $status"
+                }.ifBlank { "No run records were returned." }
+                _uiState.value = _uiState.value.copy(
+                    isExecuting = false,
+                    executionStarted = started,
+                    runStatusSummary = summary,
+                    status = if (started) {
+                        "Paid discovery has been submitted within the approved cap. Refresh collection status to monitor results."
+                    } else {
+                        "The execution request returned without a confirmed Apify run. Review the run records before retrying; do not submit another approval blindly."
+                    }
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isExecuting = false,
+                    error = "Execution could not be confirmed. Check the run ledger before retrying to avoid duplicate charges."
+                )
+            }
+        }
+    }
+
+    fun collectSearchResults() {
+        val current = _uiState.value
+        val sessionId = current.searchSessionId
+        if (sessionId.isNullOrBlank() || !current.executionStarted ||
+            current.isCollecting || current.isExecuting) return
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isCollecting = true, error = null)
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    SupabaseClientProvider.client.functions.invoke(
+                        function = "job-execution",
+                        body = buildJsonObject {
+                            put("mode", "collect")
+                            put("search_session_id", sessionId)
+                        }
+                    ).body<JsonObject>()
+                }
+                val found = response.int("results_found") ?: 0
+                val status = response.string("status") ?: "unknown"
+                val runs = response.array("run_results")
+                val summary = runs.joinToString(" • ") { item ->
+                    val row = item as? JsonObject
+                    val runId = row?.string("run_id") ?: "run"
+                    val runStatus = row?.string("status") ?: "unknown"
+                    val collected = row?.int("records_collected")
+                    if (collected != null) "$runId: $runStatus ($collected records)" else "$runId: $runStatus"
+                }.ifBlank { "No run records were returned." }
+                _uiState.value = _uiState.value.copy(
+                    isCollecting = false,
+                    resultsFound = found,
+                    searchStatus = status,
+                    runStatusSummary = summary,
+                    status = "Collection check complete: $found job listings found. Search status: $status."
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isCollecting = false,
+                    error = "Could not refresh the search results. Existing actor runs were not resubmitted."
+                )
+            }
         }
     }
 }
@@ -178,8 +366,17 @@ private fun JsonObject.boolean(key: String): Boolean =
 private fun JsonObject.int(key: String): Int? =
     this[key]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
 
-private fun JsonObject.numberString(key: String): String? =
-    this[key]?.jsonPrimitive?.contentOrNull
+private fun JsonObject.double(key: String): Double? =
+    this[key]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
 
-private fun JsonObject.array(key: String): List<kotlinx.serialization.json.JsonElement> =
+private fun JsonObject.double(path: String): Double? =
+    path.split(".").fold(this as JsonElement?) { current, key ->
+        (current as? JsonObject)?.get(key)
+    }?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+
+private fun JsonObject.array(key: String): List<JsonElement> =
     (this[key] as? JsonArray)?.toList().orEmpty()
+
+private fun Double.round4(): Double = kotlin.math.round(this * 10000.0) / 10000.0
+
+private fun Double.money(): String = String.format(java.util.Locale.US, "%.4f", this)
