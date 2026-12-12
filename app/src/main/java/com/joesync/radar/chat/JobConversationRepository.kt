@@ -1,6 +1,6 @@
 package com.joesync.radar.chat
 
-import com.joesync.radar.data.remote.SupabaseClientProvider
+import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.json.JsonObject
