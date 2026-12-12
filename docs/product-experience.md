@@ -28,6 +28,23 @@ The assistant should:
 11. Let the user send messages and submit applications manually.
 12. Track each saved opportunity through the user's application stages.
 
+## Help beyond finding the listing
+
+Every opportunity should support contextual, conversational assistance. The user can say:
+- **“Save this.”** Save the selected persisted opportunity to Saved Jobs.
+- **“Explain the requirements.”** Explain the listing's responsibilities, qualifications, experience, tools, location/country eligibility and application instructions, distinguishing explicit facts from inference and identifying missing evidence.
+- **“Help tailor my CV.”** Compare the selected job with the user's existing CV/profile and suggest truthful, role-specific edits. Preserve the original CV and require review/approval before replacing or exporting a revised copy.
+- **“Draft an application.”** Generate an editable, job-specific application email or cover letter using only verified candidate information. Save versioned drafts against the correct saved opportunity.
+- **“Track this as applied.”** After the user confirms they actually submitted the application, update the saved opportunity's stage and application timestamp.
+
+The assistant must resolve “this” against the current opportunity context. If more than one opportunity is plausible, ask which one before changing records. It must not claim an action succeeded until the backend confirms it.
+
+Drafting is assistance; sending or submitting stays under the user's control. Never automatically send an email, contact a recruiter, submit a form, or apply to a job. Creating or approving a draft does not mean the application was submitted.
+
+CV integrity is mandatory: do not invent experience, employers, qualifications, dates, metrics, responsibilities, tools or certifications. If no CV is available, ask the user to upload/select one rather than fabricating content.
+
+These actions should work from the conversation and the opportunity detail/Saved Jobs context, not require users to navigate through a separate AI assistant.
+
 ## Discovery sources
 
 The initial source strategy includes:
@@ -67,7 +84,7 @@ The intended lifecycle is:
 - Hired
 - Rejected / Closed
 
-The user may move an opportunity through the pipeline and add notes or outcomes. The assistant can prepare drafts and suggest next steps but must not send applications or employer messages automatically.
+The user may move an opportunity through the pipeline and add notes or outcomes. The assistant can prepare drafts and suggest next steps but must not send applications or employer messages automatically. The assistant records an opportunity as applied only after the user explicitly confirms that submission actually occurred.
 
 ## Learning and preference controls
 
