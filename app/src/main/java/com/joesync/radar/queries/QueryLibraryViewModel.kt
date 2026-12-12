@@ -94,8 +94,6 @@ class QueryLibraryViewModel : ViewModel() {
                     val id = memberships.firstOrNull()
                         ?.get("workspace_id")?.jsonPrimitive?.contentOrNull
                         ?: throw IllegalStateException("No workspace is linked to this account.")
-                    if (generation == sessionGeneration) workspaceId = id
-
                     val queryRows = SupabaseClientProvider.client
                         .from("search_queries")
                         .select {
@@ -165,15 +163,16 @@ class QueryLibraryViewModel : ViewModel() {
                         )
                     }.sortedBy { it.name.lowercase() }
 
-                    Triple(queries, countries, sources)
+                    id to Triple(queries, countries, sources)
                 }
 
                 if (generation != sessionGeneration) return@launch
+                workspaceId = loaded.first
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    queries = loaded.first,
-                    countries = loaded.second,
-                    sources = loaded.third,
+                    queries = loaded.second.first,
+                    countries = loaded.second.second,
+                    sources = loaded.second.third,
                     error = null
                 )
             } catch (error: CancellationException) {
@@ -211,6 +210,7 @@ class QueryLibraryViewModel : ViewModel() {
             _uiState.value = _uiState.value.copy(isSaving = true, error = null, message = null)
             try {
                 withContext(Dispatchers.IO) {
+                    if (generation != sessionGeneration) return@withContext
                     val selectedSource = _uiState.value.sources.firstOrNull {
                         query.category.startsWith("Job:") &&
                             query.countryCode in it.countries &&
