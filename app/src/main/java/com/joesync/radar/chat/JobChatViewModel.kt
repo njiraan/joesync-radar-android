@@ -2,7 +2,7 @@ package com.joesync.radar.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.joesync.radar.data.SupabaseClientProvider
+import com.joesync.radar.data.remote.SupabaseClientProvider
 import io.github.jan.supabase.functions.functions
 import io.ktor.client.call.body
 import kotlinx.coroutines.CancellationException
