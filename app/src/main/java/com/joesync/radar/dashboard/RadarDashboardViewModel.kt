@@ -6,7 +6,9 @@ import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Count
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -24,11 +26,23 @@ data class RadarDashboardUiState(
 )
 
 class RadarDashboardViewModel : ViewModel() {
+    private var refreshJob: Job? = null
+    private var sessionGeneration: Long = 0
+
     private val _uiState = MutableStateFlow(RadarDashboardUiState())
     val uiState = _uiState.asStateFlow()
 
+    fun clearSession() {
+        sessionGeneration += 1
+        refreshJob?.cancel()
+        refreshJob = null
+        _uiState.value = RadarDashboardUiState()
+    }
+
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        val generation = sessionGeneration
+        refreshJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             try {
                 val metrics = withContext(Dispatchers.IO) {
@@ -41,13 +55,17 @@ class RadarDashboardViewModel : ViewModel() {
                         ).awaitAll()
                     }
                 }
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = RadarDashboardUiState(
                     isLoading = false,
                     opportunities = metrics[0],
                     discoveries = metrics[1],
                     searchRuns = metrics[2]
                 )
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = error.message?.take(240)
