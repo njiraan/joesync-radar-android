@@ -100,6 +100,16 @@ Deno.serve(async (req: Request) => {
     const { error: messageError } = await db.from("job_messages").insert({ workspace_id: workspaceId, user_id: userId, conversation_id: conversationId, role: "user", content: message, message_type: "text" });
     if (messageError) return json({ error: "Unable to save message.", code: "MESSAGE_SAVE_FAILED" }, 503);
 
+    // Keep the conversation ordered even if AI generation fails after the user message is saved.
+    const messageTimestamp = new Date().toISOString();
+    const { error: touchConversationError } = await db.from("job_conversations").update({
+      last_message_at: messageTimestamp,
+      updated_at: messageTimestamp,
+    }).eq("id", conversationId).eq("workspace_id", workspaceId).eq("user_id", userId);
+    if (touchConversationError) {
+      return json({ error: "Unable to update conversation activity.", code: "CONVERSATION_ACTIVITY_UPDATE_FAILED" }, 503);
+    }
+
     const [candidateResult, intelligenceResult, providerResult] = await Promise.all([
       db.from("job_candidate_profiles").select("full_name,headline,professional_summary,location,skills,experience_level,years_experience,preferred_job_categories,preferred_countries,preferred_work_arrangements,salary_min,salary_max,salary_currency,availability").eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle(),
       db.from("job_intelligence_profiles").select("explicit_preferences,learned_preferences,preferred_categories,excluded_categories,preferred_countries,preferred_work_arrangements,salary_min,salary_max,salary_currency,preferred_experience_level").eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle(),
