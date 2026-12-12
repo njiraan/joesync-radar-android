@@ -83,6 +83,12 @@ class MainActivity : ComponentActivity() {
             val queryLibraryState by queryLibraryViewModel.uiState.collectAsStateWithLifecycle()
             val chatState by chatViewModel.uiState.collectAsStateWithLifecycle()
             var activePage by rememberSaveable { mutableStateOf("chat") }
+            var activeSessionUserId by remember { mutableStateOf<String?>(null) }
+            val renderState = if (state.userId != null && state.userId != activeSessionUserId) {
+                state.copy(initialized = false)
+            } else {
+                state
+            }
 
             LaunchedEffect(state.userId) {
                 // A direct A -> B account switch must be treated like a full session boundary.
@@ -92,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 queryLibraryViewModel.clearSession()
                 chatViewModel.clearSession()
                 activePage = "chat"
+                activeSessionUserId = state.userId
 
                 if (state.userId != null) onboardingViewModel.load()
             }
@@ -113,7 +120,7 @@ class MainActivity : ComponentActivity() {
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
                 JoeSyncRadarRoot(
-                    state = state,
+                    state = renderState,
                     dashboardState = dashboardState,
                     onboardingState = onboardingState,
                     sourcesState = sourcesState,
