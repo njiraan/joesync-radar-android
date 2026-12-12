@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,11 +40,23 @@ data class SourceRegistryUiState(
 )
 
 class SourceRegistryViewModel : ViewModel() {
+    private var loadJob: Job? = null
+    private var sessionGeneration: Long = 0
+
     private val _uiState = MutableStateFlow(SourceRegistryUiState())
     val uiState = _uiState.asStateFlow()
 
+    fun clearSession() {
+        sessionGeneration += 1
+        loadJob?.cancel()
+        loadJob = null
+        _uiState.value = SourceRegistryUiState()
+    }
+
     fun load() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        val generation = sessionGeneration
+        loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             try {
                 val sources = withContext(Dispatchers.IO) {
@@ -54,6 +67,7 @@ class SourceRegistryViewModel : ViewModel() {
                         .mapNotNull { it.toRadarSource() }
                         .sortedWith(compareBy<RadarSource>({ it.platform }, { it.name }))
                 }
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = SourceRegistryUiState(
                     isLoading = false,
                     sources = sources
@@ -61,6 +75,7 @@ class SourceRegistryViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = "Unable to load discovery sources. Check your connection and refresh. If this continues, sign in again."
