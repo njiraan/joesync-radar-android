@@ -92,3 +92,26 @@ The inspected Git branch contained only the `clerk-account-bootstrap` function s
 - Preserve original CV text; proposed edits remain reviewable.
 - No paid discovery without explicit approval.
 - No schema duplication, main-branch merge, GitHub Release, or runtime test in this audit.
+
+
+## Additional opportunity handoff finding
+
+The current collection path persists normalized listings, but does not hand them to the Android UI:
+
+- `job-execution` normalizes successful actor dataset records and upserts them into `job_listings`.
+- `JobChatViewModel.collectSearchResults()` currently reads only `results_found`, session status, and actor-run summaries from the Edge Function response.
+- The current Android chat UI therefore reports how many listings were found but does not load/render the actual `job_listings` rows.
+- The deployed `job-discovery` function prepares and saves source-validation metadata; it does not itself insert job listings.
+
+This means Saved Jobs cannot be correctly wired to a selected opportunity yet. The next implementation dependency is a persisted-opportunity read/selection path that exposes the real `job_listings.id` and listing evidence to the existing chat flow. Only after that ID is available should the user action “Save this” call the existing `saved_jobs` contract.
+
+## Revised first implementation slice
+
+The first code slice should be limited to the missing opportunity handoff:
+1. Add a repository that reads only the current user's persisted listings for the active search session using the existing authenticated Supabase client and RLS.
+2. Map listing identity, title/company, source URL, location, description, legitimacy evidence, match evidence, and qualification state without inventing missing values.
+3. Add immutable ViewModel state and unit tests for mapping, null/unknown fields, and correct listing-ID preservation.
+4. Expose the results in the existing chat flow (or a small dedicated opportunities view) without creating a second assistant.
+5. Then add idempotent Save to the existing `saved_jobs` table and confirm the saved record only after persistence succeeds.
+
+This sequencing prevents a transient UI object or an actor-run count from being mistaken for a persisted opportunity.
