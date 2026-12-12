@@ -72,7 +72,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
         loadJob = viewModelScope.launch {
             _uiState.value = WorkspaceOnboardingUiState(isLoading = true)
             try {
-                val profile = withContext(Dispatchers.IO) {
+                val loadedProfile = withContext(Dispatchers.IO) {
                     // Keep first-time and returning accounts on the same secure provisioning path.
                     SupabaseClientProvider.client.functions.invoke("clerk-account-bootstrap")
 
@@ -92,11 +92,14 @@ class WorkspaceOnboardingViewModel : ViewModel() {
                         }
                         .decodeList<JsonObject>()
 
-                    workspaceId = id
-                    rows.firstOrNull()
+                    val profile = rows.firstOrNull()
                         ?: throw IllegalStateException("Your workspace profile could not be loaded. Refresh and try again.")
+                    id to profile
                 }
 
+                if (generation != sessionGeneration) return@launch
+                workspaceId = loadedProfile.first
+                val profile = loadedProfile.second
                 val completedAt = profile["onboarding_completed_at"]
                     ?.jsonPrimitive?.contentOrNull
 
@@ -140,6 +143,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
             _uiState.value = _uiState.value.copy(isSaving = true, error = null)
             try {
                 withContext(Dispatchers.IO) {
+                    if (generation != sessionGeneration) return@withContext
                     val now = java.time.Instant.now().toString()
                     SupabaseClientProvider.client
                         .from("workspace_intelligence_profiles")
