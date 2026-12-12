@@ -84,23 +84,31 @@ class MainActivity : ComponentActivity() {
             val chatState by chatViewModel.uiState.collectAsStateWithLifecycle()
             var activePage by rememberSaveable { mutableStateOf("chat") }
 
-            LaunchedEffect(state.signedIn) {
-                if (state.signedIn) onboardingViewModel.load()
+            LaunchedEffect(state.userId) {
+                // A direct A -> B account switch must be treated like a full session boundary.
+                dashboardViewModel.clearSession()
+                onboardingViewModel.clearSession()
+                sourcesViewModel.clearSession()
+                queryLibraryViewModel.clearSession()
+                chatViewModel.clearSession()
+                activePage = "chat"
+
+                if (state.userId != null) onboardingViewModel.load()
             }
-            LaunchedEffect(state.signedIn, onboardingState.completed) {
-                if (state.signedIn && onboardingState.completed) dashboardViewModel.refresh()
+            LaunchedEffect(state.userId, onboardingState.completed) {
+                if (state.userId != null && onboardingState.completed) {
+                    dashboardViewModel.refresh()
+                }
             }
 
-            LaunchedEffect(state.signedIn, onboardingState.completed) {
-                if (state.signedIn && onboardingState.completed) {
+            LaunchedEffect(state.userId, onboardingState.completed) {
+                if (state.userId != null && onboardingState.completed) {
                     chatViewModel.loadLatestConversation()
                 }
-                if (!state.signedIn) chatViewModel.clearSession()
             }
-            LaunchedEffect(state.signedIn, activePage) {
-                if (state.signedIn && activePage == "sources") sourcesViewModel.load()
-                if (state.signedIn && activePage == "queries") queryLibraryViewModel.load()
-                if (!state.signedIn) activePage = "chat"
+            LaunchedEffect(state.userId, activePage) {
+                if (state.userId != null && activePage == "sources") sourcesViewModel.load()
+                if (state.userId != null && activePage == "queries") queryLibraryViewModel.load()
             }
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
