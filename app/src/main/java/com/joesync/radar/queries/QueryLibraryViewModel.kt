@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,9 +69,21 @@ class QueryLibraryViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(QueryLibraryUiState())
     val uiState = _uiState.asStateFlow()
     private var workspaceId: String? = null
+    private var loadJob: Job? = null
+    private var sessionGeneration: Long = 0
+
+    fun clearSession() {
+        sessionGeneration += 1
+        loadJob?.cancel()
+        loadJob = null
+        workspaceId = null
+        _uiState.value = QueryLibraryUiState()
+    }
 
     fun load() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        val generation = sessionGeneration
+        loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null, message = null)
             try {
                 val loaded = withContext(Dispatchers.IO) {
@@ -81,7 +94,7 @@ class QueryLibraryViewModel : ViewModel() {
                     val id = memberships.firstOrNull()
                         ?.get("workspace_id")?.jsonPrimitive?.contentOrNull
                         ?: throw IllegalStateException("No workspace is linked to this account.")
-                    workspaceId = id
+                    if (generation == sessionGeneration) workspaceId = id
 
                     val queryRows = SupabaseClientProvider.client
                         .from("search_queries")
@@ -155,6 +168,7 @@ class QueryLibraryViewModel : ViewModel() {
                     Triple(queries, countries, sources)
                 }
 
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     queries = loaded.first,
@@ -165,6 +179,7 @@ class QueryLibraryViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = "Unable to load your Query Library. Check your connection and workspace access, then refresh."
@@ -191,6 +206,7 @@ class QueryLibraryViewModel : ViewModel() {
             return
         }
 
+        val generation = sessionGeneration
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, error = null, message = null)
             try {
@@ -232,10 +248,12 @@ class QueryLibraryViewModel : ViewModel() {
                         put("notes", JsonPrimitive("Created in the JoeSync Radar Query Library. Manual review required; no search is started automatically."))
                     }
 
+                    if (generation != sessionGeneration) return@withContext
                     // The database trigger assigns workspace_id from the verified Clerk identity.
                     // Do not accept or send a client-supplied tenant identifier on INSERT.
                     SupabaseClientProvider.client.from("search_queries").insert(payload)
                 }
+                if (generation != sessionGeneration) return@launch
                 load()
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
@@ -244,6 +262,7 @@ class QueryLibraryViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
                     error = "The query could not be saved. Check the fields and workspace permissions, then try again."
@@ -254,9 +273,11 @@ class QueryLibraryViewModel : ViewModel() {
 
     fun setActive(queryId: String, active: Boolean) {
         val id = workspaceId ?: return
+        val generation = sessionGeneration
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    if (generation != sessionGeneration) return@withContext
                     SupabaseClientProvider.client.from("search_queries").update({
                         set("is_active", active)
                     }) {
@@ -266,10 +287,12 @@ class QueryLibraryViewModel : ViewModel() {
                         }
                     }
                 }
+                if (generation != sessionGeneration) return@launch
                 load()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     error = "Unable to update this query. Refresh and try again."
                 )
@@ -279,9 +302,11 @@ class QueryLibraryViewModel : ViewModel() {
 
     fun delete(queryId: String) {
         val id = workspaceId ?: return
+        val generation = sessionGeneration
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    if (generation != sessionGeneration) return@withContext
                     SupabaseClientProvider.client.from("search_queries").delete {
                         filter {
                             eq("id", queryId)
@@ -289,11 +314,13 @@ class QueryLibraryViewModel : ViewModel() {
                         }
                     }
                 }
+                if (generation != sessionGeneration) return@launch
                 load()
                 _uiState.value = _uiState.value.copy(message = "Query deleted.")
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     error = "Unable to delete this query. Refresh and try again."
                 )
