@@ -6,6 +6,7 @@ import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -46,14 +47,30 @@ class WorkspaceOnboardingViewModel : ViewModel() {
     val uiState = _uiState.asStateFlow()
 
     private var workspaceId: String? = null
+    private var loadJob: Job? = null
+    private var saveJob: Job? = null
+    private var sessionGeneration: Long = 0
 
     fun updateForm(form: WorkspaceOnboardingForm) {
         _uiState.value = _uiState.value.copy(form = form, error = null)
     }
 
+    fun clearSession() {
+        sessionGeneration += 1
+        loadJob?.cancel()
+        saveJob?.cancel()
+        loadJob = null
+        saveJob = null
+        workspaceId = null
+        _uiState.value = WorkspaceOnboardingUiState(isLoading = false)
+    }
+
     fun load() {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+        loadJob?.cancel()
+        val generation = sessionGeneration
+        workspaceId = null
+        loadJob = viewModelScope.launch {
+            _uiState.value = WorkspaceOnboardingUiState(isLoading = true)
             try {
                 val profile = withContext(Dispatchers.IO) {
                     // Keep first-time and returning accounts on the same secure provisioning path.
@@ -83,6 +100,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
                 val completedAt = profile["onboarding_completed_at"]
                     ?.jsonPrimitive?.contentOrNull
 
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = WorkspaceOnboardingUiState(
                     isLoading = false,
                     completed = !completedAt.isNullOrBlank(),
@@ -91,6 +109,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = onboardingErrorHint(error, "load")
@@ -115,7 +134,9 @@ class WorkspaceOnboardingViewModel : ViewModel() {
             return
         }
 
-        viewModelScope.launch {
+        saveJob?.cancel()
+        val generation = sessionGeneration
+        saveJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, error = null)
             try {
                 withContext(Dispatchers.IO) {
@@ -157,6 +178,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
                     }
                 }
 
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
                     completed = true,
@@ -165,6 +187,7 @@ class WorkspaceOnboardingViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
                     error = onboardingErrorHint(error, "save")
