@@ -33,3 +33,25 @@ Deploy `clerk-account-bootstrap/index.ts` to project `jnoqajstaozegoxuropz` with
 After Clerk sign-in, the Android dashboard invokes this idempotent function first. It then verifies that the current Clerk identity can see its own workspace membership under RLS before loading dashboard metrics.
 
 The function does not accept a user ID, email address, workspace ID, or role from the client.
+
+
+## Tracked deployed function baselines
+
+The following files were added to source control as exact baseline snapshots of the currently deployed Supabase functions on 2026-12-12. These commits do **not** deploy or modify the live functions.
+
+| Function | Live version at snapshot | Source path |
+|---|---:|---|
+| `job-assistant` | 3 | `supabase/functions/job-assistant/index.ts` |
+| `job-discovery` | 3 | `supabase/functions/job-discovery/index.ts` |
+| `job-execution` | 4 | `supabase/functions/job-execution/index.ts` |
+| `clerk-account-bootstrap` | 5 | `supabase/functions/clerk-account-bootstrap/index.ts` |
+
+The deployed functions use `verify_jwt=false` and perform their own Clerk JWT verification. Keep that trust boundary intact unless a separately reviewed authentication change replaces it.
+
+Before changing or deploying any function:
+1. Review the tracked source and required environment variables.
+2. Check the deployed function version/source hash against the branch baseline.
+3. Run available static/unit checks and review the security implications.
+4. Deploy only after explicit approval and verify the live function afterward.
+
+Never commit Supabase service-role keys, Clerk secret keys, Apify tokens, provider API keys, or decrypted credentials.
