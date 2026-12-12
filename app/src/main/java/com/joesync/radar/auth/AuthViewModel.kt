@@ -26,6 +26,7 @@ data class AuthUiState(
     val initialized: Boolean = false,
     val submitting: Boolean = false,
     val signedIn: Boolean = false,
+    val userId: String? = null,
     val verificationPending: Boolean = false,
     val isSignUp: Boolean = false,
     val passwordEnabled: Boolean = false,
@@ -45,6 +46,7 @@ class AuthViewModel : ViewModel() {
                 current.copy(
                     initialized = initialized,
                     signedIn = initialized && user != null,
+                    userId = if (initialized) user?.id else null,
                     passwordEnabled = initialized && Clerk.passwordIsEnabled,
                     googleEnabled = initialized && Clerk.socialProviders.values.any {
                         it.strategy == "oauth_google" && it.enabled && it.authenticatable
