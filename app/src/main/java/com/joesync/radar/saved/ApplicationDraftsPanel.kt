@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -219,6 +220,21 @@ fun ApplicationDraftsPanel(
     var subject by rememberSaveable(saved.savedJobId) { mutableStateOf("") }
     var body by rememberSaveable(saved.savedJobId) { mutableStateOf("") }
     var typeMenuOpen by rememberSaveable(saved.savedJobId) { mutableStateOf(false) }
+    var saveWasInProgress by rememberSaveable(saved.savedJobId) { mutableStateOf(false) }
+
+    LaunchedEffect(state.isSaving, state.error) {
+        if (state.isSaving) {
+            saveWasInProgress = true
+        } else if (saveWasInProgress) {
+            if (state.error == null) {
+                editorOpen = false
+                editingId = null
+                subject = ""
+                body = ""
+            }
+            saveWasInProgress = false
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(18.dp),
