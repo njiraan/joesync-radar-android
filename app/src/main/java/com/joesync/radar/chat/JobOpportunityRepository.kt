@@ -33,6 +33,25 @@ class JobOpportunityRepository {
             .mapNotNull(JsonObject::toJobOpportunityOrNull)
     }
 
+    suspend fun loadSavedOpportunities(): List<SavedJobOpportunity> {
+        val client = SupabaseClientProvider.client
+        val savedRows = client.from("saved_jobs").select {
+            order("last_activity_at", Order.DESCENDING)
+            limit(100)
+        }.decodeList<JsonObject>()
+
+        return buildList {
+            for (savedRow in savedRows) {
+                val listingId = savedRow.stringValue("job_listing_id") ?: continue
+                val listing = client.from("job_listings").select {
+                    filter { eq("id", listingId) }
+                    limit(1)
+                }.decodeList<JsonObject>().firstOrNull() ?: continue
+                mapSavedJobOpportunity(savedRow, listing)?.let(::add)
+            }
+        }
+    }
+
     suspend fun save(opportunity: JobOpportunity): String {
         requireListingOwnership(opportunity)
         val client = SupabaseClientProvider.client
@@ -154,6 +173,34 @@ class JobOpportunityRepository {
             "The opportunity is missing its workspace ownership."
         }
     }
+}
+
+data class SavedJobOpportunity(
+    val savedJobId: String,
+    val stage: String,
+    val notes: String,
+    val outcomeNotes: String,
+    val opportunity: JobOpportunity
+)
+
+internal fun mapSavedJobOpportunity(savedRow: JsonObject, listingRow: JsonObject?): SavedJobOpportunity? {
+    val savedJobId = savedRow.stringValue("id")?.takeIf(String::isNotBlank) ?: return null
+    val savedListingId = savedRow.stringValue("job_listing_id")?.takeIf(String::isNotBlank) ?: return null
+    val savedWorkspaceId = savedRow.stringValue("workspace_id")?.takeIf(String::isNotBlank) ?: return null
+    val savedUserId = savedRow.stringValue("user_id")?.takeIf(String::isNotBlank) ?: return null
+    val opportunity = listingRow?.toJobOpportunityOrNull() ?: return null
+    if (opportunity.id != savedListingId ||
+        opportunity.workspaceId != savedWorkspaceId ||
+        opportunity.userId != savedUserId
+    ) return null
+
+    return SavedJobOpportunity(
+        savedJobId = savedJobId,
+        stage = savedRow.stringValue("stage") ?: "saved",
+        notes = savedRow.stringValue("notes") ?: "",
+        outcomeNotes = savedRow.stringValue("outcome_notes") ?: "",
+        opportunity = opportunity
+    )
 }
 
 internal val SAVED_JOB_STAGES = setOf(
