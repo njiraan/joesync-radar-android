@@ -110,3 +110,51 @@ Deno.test("remote-only discovery rejects hybrid, onsite, and unknown arrangement
     if (isRemoteListing(item)) throw new Error("Non-remote or ambiguous listing must not be saved.");
   }
 });
+
+Deno.test("Glassdoor country runs scope the remote location by country", () => {
+  const actor = {
+    apify_actor_id: "valig/glassdoor-jobs-scraper",
+    supported_countries: ["US", "GB", "DE", "FR", "NL"],
+    input_config: { location: "Remote" },
+    input_schema: {
+      countryFormat: "country_name",
+      fields: { location: { type: "string" } },
+      fieldMapping: {},
+    },
+  };
+  const countryPlan = resolveCountryRuns(actor, ["US", "GB"]);
+  if (!countryPlan.countryFilter || countryPlan.countries.join(",") !== "US,GB") {
+    throw new Error("Glassdoor should create one bounded run per supported target country.");
+  }
+  const usInput = buildInput(actor, { keywords: ["virtual assistant"], countries: ["US"] }, "US");
+  const gbInput = buildInput(actor, { keywords: ["virtual assistant"], countries: ["GB"] }, "GB");
+  if (usInput.input.location !== "Remote, United States" || gbInput.input.location !== "Remote, United Kingdom") {
+    throw new Error("Glassdoor location input should include the requested country.");
+  }
+});
+
+Deno.test("Indeed and LinkedIn preserve their actor-specific country formats", () => {
+  const indeed = buildInput({
+    apify_actor_id: "valig/indeed-jobs-scraper",
+    input_config: {},
+    input_schema: {
+      countryFormat: "iso2",
+      fields: { country: { type: "string" } },
+      fieldMapping: { countriesField: "country" },
+    },
+  }, { keywords: ["remote support"], countries: ["GB"] }, "GB");
+  if (indeed.input.country !== "uk") throw new Error("Indeed expects its lowercase UK country enum.");
+
+  const linkedIn = buildInput({
+    apify_actor_id: "bebity/linkedin-jobs-scraper",
+    input_config: {},
+    input_schema: {
+      countryFormat: "country_name",
+      fields: { locations: { type: "string_array" } },
+      fieldMapping: { countriesField: "locations" },
+    },
+  }, { keywords: ["backend developer"], countries: ["US"] }, "US");
+  if (!Array.isArray(linkedIn.input.locations) || linkedIn.input.locations[0] !== "United States") {
+    throw new Error("LinkedIn should receive a country-name location array.");
+  }
+});
