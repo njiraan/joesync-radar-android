@@ -290,6 +290,26 @@ private fun ChatHeader(onOpenOverview: () -> Unit, onOpenSources: () -> Unit) {
                     text = { Text("Discovery Sources") },
                     onClick = { menuExpanded = false; onOpenSources() }
                 )
+                DropdownMenuItem(
+                    text = { Text("Saved Jobs · Coming soon") },
+                    onClick = {},
+                    enabled = false
+                )
+                DropdownMenuItem(
+                    text = { Text("Applications · Coming soon") },
+                    onClick = {},
+                    enabled = false
+                )
+                DropdownMenuItem(
+                    text = { Text("Profile · Coming soon") },
+                    onClick = {},
+                    enabled = false
+                )
+                DropdownMenuItem(
+                    text = { Text("Settings · Coming soon") },
+                    onClick = {},
+                    enabled = false
+                )
             }
         }
     }
