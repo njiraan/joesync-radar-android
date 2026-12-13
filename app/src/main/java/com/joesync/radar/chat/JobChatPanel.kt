@@ -52,6 +52,9 @@ fun JobChatPanel(
     onApproveSources: () -> Unit,
     onExecuteApproved: () -> Unit,
     onCollectResults: () -> Unit,
+    onSaveOpportunity: (JobOpportunity) -> Unit,
+    onRejectOpportunity: (JobOpportunity) -> Unit,
+    onUpdateOpportunityStage: (JobOpportunity, String) -> Unit,
     onOpenOverview: () -> Unit,
     onOpenSources: () -> Unit
 ) {
@@ -251,7 +254,14 @@ fun JobChatPanel(
                     )
                 }
                 items(state.opportunities, key = { it.id }) { opportunity ->
-                    OpportunityCard(opportunity)
+                    OpportunityCard(
+                        opportunity = opportunity,
+                        saved = state.savedJobIds.containsKey(opportunity.id),
+                        busy = opportunity.id in state.busyOpportunityIds,
+                        onSave = { onSaveOpportunity(opportunity) },
+                        onReject = { onRejectOpportunity(opportunity) },
+                        onStageChange = { onUpdateOpportunityStage(opportunity, it) }
+                    )
                 }
             } else if (state.executionStarted && (state.resultsFound ?: 0) > 0) {
                 item {
@@ -284,38 +294,50 @@ fun JobChatPanel(
 }
 
 @Composable
-private fun OpportunityCard(opportunity: JobOpportunity) {
+private fun OpportunityCard(
+    opportunity: JobOpportunity,
+    saved: Boolean,
+    busy: Boolean,
+    onSave: () -> Unit,
+    onReject: () -> Unit,
+    onStageChange: (String) -> Unit
+) {
     val uriHandler = LocalUriHandler.current
+    var stageMenuExpanded by rememberSaveable(opportunity.id) { mutableStateOf(false) }
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(opportunity.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(opportunity.company, style = MaterialTheme.typography.bodyMedium)
             Text(
-                listOfNotNull(opportunity.location, opportunity.countryCode, opportunity.workArrangement)
-                    .distinct().joinToString(" · ").ifBlank { "Location not provided" },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                listOfNotNull(opportunity.location, opportunity.countryCode, opportunity.workArrangement).distinct().joinToString(" · ").ifBlank { "Location not provided" },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                listOfNotNull(opportunity.sourcePlatform, opportunity.employmentType, opportunity.experienceLevel)
-                    .joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(listOfNotNull(opportunity.sourcePlatform, opportunity.employmentType, opportunity.experienceLevel).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
             opportunity.salary?.let { Text("Salary: $it", style = MaterialTheme.typography.bodySmall) }
             Text("Legitimacy: ${opportunity.legitimacyStatus}", style = MaterialTheme.typography.bodySmall)
-            opportunity.legitimacyReasons.take(2).forEach { reason ->
-                Text("• $reason", style = MaterialTheme.typography.bodySmall)
-            }
-            Text(
-                if (opportunity.candidateMatchScore == null) "Candidate fit: not assessed"
-                else "Candidate fit score: ${opportunity.candidateMatchScore}",
-                style = MaterialTheme.typography.bodySmall
-            )
+            opportunity.legitimacyReasons.take(2).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            Text(if (opportunity.candidateMatchScore == null) "Candidate fit: not assessed" else "Candidate fit score: ${opportunity.candidateMatchScore}", style = MaterialTheme.typography.bodySmall)
             Text("Qualification: ${opportunity.qualificationStatus}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             opportunity.description?.take(360)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = { runCatching { uriHandler.openUri(opportunity.sourceUrl) } }) {
-                Text("Open original listing")
+            TextButton(onClick = { runCatching { uriHandler.openUri(opportunity.sourceUrl) } }) { Text("Open original listing") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!saved) {
+                    Button(onClick = onSave, enabled = !busy) { Text(if (busy) "Saving…" else "Save job") }
+                    TextButton(onClick = onReject, enabled = !busy) { Text("Not relevant") }
+                } else {
+                    Box {
+                        OutlinedButton(onClick = { stageMenuExpanded = true }, enabled = !busy) { Text(if (busy) "Updating…" else "Manage application") }
+                        DropdownMenu(expanded = stageMenuExpanded, onDismissRequest = { stageMenuExpanded = false }) {
+                            listOf("ready_to_apply", "applied", "contacted", "response_received", "interview", "offer", "hired", "rejected", "closed").forEach { stage ->
+                                DropdownMenuItem(
+                                    text = { Text(stage.replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+                                    onClick = { stageMenuExpanded = false; onStageChange(stage) }
+                                )
+                            }
+                        }
+                    }
+                    Text("Saved to tracker", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }
