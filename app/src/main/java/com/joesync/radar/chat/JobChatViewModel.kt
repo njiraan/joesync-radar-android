@@ -112,10 +112,33 @@ class JobChatViewModel : ViewModel() {
                         searchStatus = conversation.searchStatus,
                         resultsFound = conversation.resultsFound,
                         status = conversation.searchSessionId?.let {
-                            "Restored your latest search session. Current status: ${conversation.searchStatus ?: "unknown"}."
+                            "Restored your latest search session. Loading its saved opportunities…"
                         },
                         isLoadingHistory = false
                     )
+                }
+
+                // Restore persisted listing cards when the app is reopened. This read is
+                // independent of AI credentials and never starts or charges an actor run.
+                conversation?.searchSessionId?.let { searchSessionId ->
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            opportunityRepository.loadForSearchSession(searchSessionId)
+                        }
+                    }.onSuccess { opportunities ->
+                        if (generation == sessionGeneration) {
+                            _uiState.value = _uiState.value.copy(
+                                opportunities = opportunities,
+                                status = "Restored your latest search and ${opportunities.size} persisted opportunity(ies)."
+                            )
+                        }
+                    }.onFailure {
+                        if (generation == sessionGeneration) {
+                            _uiState.value = _uiState.value.copy(
+                                status = "Search restored. Persisted opportunities could not be loaded; check your signed-in session and listing access."
+                            )
+                        }
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error
