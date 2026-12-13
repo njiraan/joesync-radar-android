@@ -64,6 +64,9 @@ import com.joesync.radar.sources.SourcesPanel
 import com.joesync.radar.saved.SavedJobsPanel
 import com.joesync.radar.saved.SavedJobsViewModel
 import com.joesync.radar.saved.SavedJobsUiState
+import com.joesync.radar.saved.ApplicationDraftsPanel
+import com.joesync.radar.saved.ApplicationDraftsViewModel
+import com.joesync.radar.saved.ApplicationDraftsUiState
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 
 class MainActivity : ComponentActivity() {
@@ -73,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private val sourcesViewModel: SourceRegistryViewModel by viewModels()
     private val chatViewModel: JobChatViewModel by viewModels()
     private val savedJobsViewModel: SavedJobsViewModel by viewModels()
+    private val applicationDraftsViewModel: ApplicationDraftsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +89,8 @@ class MainActivity : ComponentActivity() {
             val sourcesState by sourcesViewModel.uiState.collectAsStateWithLifecycle()
             val chatState by chatViewModel.uiState.collectAsStateWithLifecycle()
             val savedJobsState by savedJobsViewModel.uiState.collectAsStateWithLifecycle()
+            val applicationDraftsState by applicationDraftsViewModel.uiState.collectAsStateWithLifecycle()
+            var selectedSavedJob by remember { mutableStateOf<com.joesync.radar.chat.SavedJobOpportunity?>(null) }
             var activePage by rememberSaveable { mutableStateOf("chat") }
             var activeSessionUserId by remember { mutableStateOf<String?>(null) }
             val renderState = if (state.userId != null && state.userId != activeSessionUserId) {
@@ -118,6 +124,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.userId, activePage) {
                 if (state.userId != null && activePage == "sources") sourcesViewModel.load()
                 if (state.userId != null && activePage == "saved") savedJobsViewModel.load()
+                if (state.userId != null && activePage == "drafts") selectedSavedJob?.let(applicationDraftsViewModel::load)
             }
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
@@ -128,6 +135,8 @@ class MainActivity : ComponentActivity() {
                     sourcesState = sourcesState,
                     chatState = chatState,
                     savedJobsState = savedJobsState,
+                    applicationDraftsState = applicationDraftsState,
+                    selectedSavedJob = selectedSavedJob,
                     activePage = activePage,
                     darkMode = darkMode,
                     onToggleTheme = { darkMode = !darkMode },
@@ -155,6 +164,10 @@ class MainActivity : ComponentActivity() {
                     onBackFromSavedJobs = { activePage = "chat" },
                     onRefreshSavedJobs = savedJobsViewModel::load,
                     onUpdateSavedJobStage = savedJobsViewModel::updateStage,
+                    onOpenApplicationDrafts = { saved -> selectedSavedJob = saved; activePage = "drafts" },
+                    onBackFromApplicationDrafts = { activePage = "saved" },
+                    onRefreshApplicationDrafts = { selectedSavedJob?.let(applicationDraftsViewModel::load) },
+                    onSaveApplicationDraft = { id, type, subject, body -> selectedSavedJob?.let { applicationDraftsViewModel.save(it, id, type, subject, body) } },
                     onOpenSources = { activePage = "sources" },
                     onBackFromSources = { activePage = "dashboard" },
                     onRefreshSources = sourcesViewModel::load,
@@ -176,6 +189,8 @@ internal fun JoeSyncRadarRoot(
     sourcesState: SourceRegistryUiState,
     chatState: JobChatUiState,
     savedJobsState: SavedJobsUiState,
+    applicationDraftsState: ApplicationDraftsUiState,
+    selectedSavedJob: com.joesync.radar.chat.SavedJobOpportunity?,
     activePage: String,
     darkMode: Boolean,
     onToggleTheme: () -> Unit,
@@ -203,6 +218,10 @@ internal fun JoeSyncRadarRoot(
     onBackFromSavedJobs: () -> Unit,
     onRefreshSavedJobs: () -> Unit,
     onUpdateSavedJobStage: (com.joesync.radar.chat.SavedJobOpportunity, String) -> Unit,
+    onOpenApplicationDrafts: (com.joesync.radar.chat.SavedJobOpportunity) -> Unit,
+    onBackFromApplicationDrafts: () -> Unit,
+    onRefreshApplicationDrafts: () -> Unit,
+    onSaveApplicationDraft: (String?, String, String, String) -> Unit,
     onOpenSources: () -> Unit,
     onBackFromSources: () -> Unit,
     onRefreshSources: () -> Unit,
@@ -263,7 +282,15 @@ internal fun JoeSyncRadarRoot(
                     state = savedJobsState,
                     onBack = onBackFromSavedJobs,
                     onRefresh = onRefreshSavedJobs,
-                    onUpdateStage = onUpdateSavedJobStage
+                    onUpdateStage = onUpdateSavedJobStage,
+                    onManageDrafts = onOpenApplicationDrafts
+                )
+                state.signedIn && onboardingState.completed && activePage == "drafts" && selectedSavedJob != null -> ApplicationDraftsPanel(
+                    saved = selectedSavedJob,
+                    state = applicationDraftsState,
+                    onBack = onBackFromApplicationDrafts,
+                    onRefresh = onRefreshApplicationDrafts,
+                    onSave = onSaveApplicationDraft
                 )
                 state.signedIn && onboardingState.completed && activePage == "sources" -> SourcesPanel(
                     state = sourcesState,
