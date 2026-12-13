@@ -172,6 +172,12 @@ class ApplicationDraftsViewModel : ViewModel() {
     private var activeSavedJobId: String? = null
     private var loadGeneration = 0
 
+    fun clearSession() {
+        loadGeneration += 1
+        activeSavedJobId = null
+        _uiState.value = ApplicationDraftsUiState()
+    }
+
     fun load(saved: SavedJobOpportunity) {
         val requestedJobId = saved.savedJobId
         val requestGeneration = ++loadGeneration
@@ -181,6 +187,8 @@ class ApplicationDraftsViewModel : ViewModel() {
             _uiState.value = _uiState.value.copy(
                 drafts = if (switchedJob) emptyList() else _uiState.value.drafts,
                 isLoading = true,
+                isSaving = if (switchedJob) false else _uiState.value.isSaving,
+                savingSavedJobId = if (switchedJob) null else _uiState.value.savingSavedJobId,
                 error = null
             )
             try {
@@ -208,44 +216,42 @@ class ApplicationDraftsViewModel : ViewModel() {
         subject: String,
         body: String
     ) {
-        if (_uiState.value.isSaving) return
         val requestedJobId = saved.savedJobId
+        if (_uiState.value.isSaving || activeSavedJobId != requestedJobId) return
         val requestGeneration = loadGeneration
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, savingSavedJobId = requestedJobId, error = null)
             try {
                 withContext(Dispatchers.IO) { repository.save(saved, draftId, draftType, subject, body) }
                 val drafts = withContext(Dispatchers.IO) { repository.load(saved) }
-                _uiState.value = _uiState.value.copy(
-                    drafts = if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
-                        drafts
-                    } else {
-                        _uiState.value.drafts
-                    },
-                    isSaving = false,
-                    savingSavedJobId = null
-                )
+                if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
+                    _uiState.value = _uiState.value.copy(
+                        drafts = drafts,
+                        isSaving = false,
+                        savingSavedJobId = null
+                    )
+                }
             } catch (error: CancellationException) {
-                _uiState.value = _uiState.value.copy(isSaving = false, savingSavedJobId = null)
+                if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
+                    _uiState.value = _uiState.value.copy(isSaving = false, savingSavedJobId = null)
+                }
                 throw error
             } catch (error: IllegalArgumentException) {
-                _uiState.value = _uiState.value.copy(
-                    isSaving = false,
-                    savingSavedJobId = null,
-                    error = error.message.takeIf {
-                        activeSavedJobId == requestedJobId && loadGeneration == requestGeneration
-                    }
-                )
+                if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
+                    _uiState.value = _uiState.value.copy(
+                        isSaving = false,
+                        savingSavedJobId = null,
+                        error = error.message
+                    )
+                }
             } catch (_: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isSaving = false,
-                    savingSavedJobId = null,
-                    error = if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
-                        "Your draft could not be saved. Your existing draft has been kept."
-                    } else {
-                        _uiState.value.error
-                    }
-                )
+                if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
+                    _uiState.value = _uiState.value.copy(
+                        isSaving = false,
+                        savingSavedJobId = null,
+                        error = "Your draft could not be saved. Your existing draft has been kept."
+                    )
+                }
             }
         }
     }
