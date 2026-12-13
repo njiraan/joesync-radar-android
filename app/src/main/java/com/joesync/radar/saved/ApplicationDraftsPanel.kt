@@ -208,20 +208,39 @@ class ApplicationDraftsViewModel : ViewModel() {
         body: String
     ) {
         if (_uiState.value.isSaving) return
+        val requestedJobId = saved.savedJobId
+        val requestGeneration = loadGeneration
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, error = null)
             try {
                 withContext(Dispatchers.IO) { repository.save(saved, draftId, draftType, subject, body) }
                 val drafts = withContext(Dispatchers.IO) { repository.load(saved) }
-                _uiState.value = _uiState.value.copy(drafts = drafts, isSaving = false)
+                _uiState.value = _uiState.value.copy(
+                    drafts = if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
+                        drafts
+                    } else {
+                        _uiState.value.drafts
+                    },
+                    isSaving = false
+                )
             } catch (error: CancellationException) {
+                _uiState.value = _uiState.value.copy(isSaving = false)
                 throw error
             } catch (error: IllegalArgumentException) {
-                _uiState.value = _uiState.value.copy(isSaving = false, error = error.message)
+                _uiState.value = _uiState.value.copy(
+                    isSaving = false,
+                    error = error.message.takeIf {
+                        activeSavedJobId == requestedJobId && loadGeneration == requestGeneration
+                    }
+                )
             } catch (_: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
-                    error = "Your draft could not be saved. Your existing draft has been kept."
+                    error = if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
+                        "Your draft could not be saved. Your existing draft has been kept."
+                    } else {
+                        _uiState.value.error
+                    }
                 )
             }
         }
