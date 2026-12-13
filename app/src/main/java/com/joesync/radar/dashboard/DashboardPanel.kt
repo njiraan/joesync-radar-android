@@ -25,7 +25,8 @@ fun DashboardPanel(
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
     onOpenChat: () -> Unit,
-    onOpenSources: () -> Unit
+    onOpenSources: () -> Unit,
+    onOpenQueries: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -86,6 +87,14 @@ fun DashboardPanel(
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Discovery sources")
+        }
+
+        OutlinedButton(
+            onClick = onOpenQueries,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Query Library")
         }
 
         OutlinedButton(
