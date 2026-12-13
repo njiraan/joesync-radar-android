@@ -69,6 +69,7 @@ class SourcesPanelScreenshotTest {
                     SourcesPanel(
                         state = SourceRegistryUiState(sources = sampleSources),
                         onRefresh = {},
+                        onInspectLiveSchemas = {},
                         onBack = {}
                     )
                 }
