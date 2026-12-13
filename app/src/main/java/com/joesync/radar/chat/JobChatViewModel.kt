@@ -67,6 +67,8 @@ data class JobChatUiState(
     val runStatusSummary: String? = null,
     val resultsFound: Int? = null,
     val opportunities: List<JobOpportunity> = emptyList(),
+    val savedJobIds: Map<String, String> = emptyMap(),
+    val busyOpportunityIds: Set<String> = emptySet(),
     val searchStatus: String? = null,
     val assistantIntent: String? = null,
     val error: String? = null,
@@ -164,6 +166,81 @@ class JobChatViewModel : ViewModel() {
     fun updateDraft(value: String) {
         _uiState.value = _uiState.value.copy(draft = value, error = null)
     }
+
+    fun saveOpportunity(opportunity: JobOpportunity) {
+        if (opportunity.id in _uiState.value.busyOpportunityIds || _uiState.value.savedJobIds.containsKey(opportunity.id)) return
+        val generation = sessionGeneration
+        _uiState.value = _uiState.value.copy(busyOpportunityIds = _uiState.value.busyOpportunityIds + opportunity.id, error = null)
+        viewModelScope.launch {
+            try {
+                val savedId = withContext(Dispatchers.IO) { opportunityRepository.save(opportunity) }
+                if (generation != sessionGeneration) return@launch
+                _uiState.value = _uiState.value.copy(
+                    busyOpportunityIds = _uiState.value.busyOpportunityIds - opportunity.id,
+                    savedJobIds = _uiState.value.savedJobIds + (opportunity.id to savedId),
+                    status = "Job saved to your application tracker."
+                )
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
+                _uiState.value = _uiState.value.copy(
+                    busyOpportunityIds = _uiState.value.busyOpportunityIds - opportunity.id,
+                    error = "Could not save this job. Check your connection and retry."
+                )
+            }
+        }
+    }
+
+    fun rejectOpportunity(opportunity: JobOpportunity) {
+        if (opportunity.id in _uiState.value.busyOpportunityIds) return
+        val generation = sessionGeneration
+        _uiState.value = _uiState.value.copy(busyOpportunityIds = _uiState.value.busyOpportunityIds + opportunity.id, error = null)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { opportunityRepository.reject(opportunity) }
+                if (generation != sessionGeneration) return@launch
+                _uiState.value = _uiState.value.copy(
+                    busyOpportunityIds = _uiState.value.busyOpportunityIds - opportunity.id,
+                    opportunities = _uiState.value.opportunities.filterNot { it.id == opportunity.id },
+                    status = "Feedback recorded; listing removed from this view."
+                )
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
+                _uiState.value = _uiState.value.copy(
+                    busyOpportunityIds = _uiState.value.busyOpportunityIds - opportunity.id,
+                    error = "Could not save your feedback. The listing remains available."
+                )
+            }
+        }
+    }
+
+    fun updateOpportunityStage(opportunity: JobOpportunity, stage: String) {
+        val savedId = _uiState.value.savedJobIds[opportunity.id] ?: return
+        if (!isValidSavedJobStage(stage) || opportunity.id in _uiState.value.busyOpportunityIds) return
+        val generation = sessionGeneration
+        _uiState.value = _uiState.value.copy(busyOpportunityIds = _uiState.value.busyOpportunityIds + opportunity.id, error = null)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    opportunityRepository.updateStage(savedId, opportunity.workspaceId, opportunity.userId, stage)
+                }
+                if (generation != sessionGeneration) return@launch
+                _uiState.value = _uiState.value.copy(
+                    busyOpportunityIds = _uiState.value.busyOpportunityIds - opportunity.id,
+                    status = "Application stage updated to " + stage.replace('_', ' ') + "."
+                )
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
+                _uiState.value = _uiState.value.copy(
+                    busyOpportunityIds = _uiState.value.busyOpportunityIds - opportunity.id,
+                    error = "Could not update the application stage. Retry the action."
+                )
+            }
+        }
+    }
+
 
     fun toggleSourceSelection(actorRegistryId: String, selected: Boolean) {
         val current = _uiState.value
