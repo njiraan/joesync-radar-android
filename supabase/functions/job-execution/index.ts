@@ -72,6 +72,22 @@ async function verifyClerk(token: string): Promise<string> {
   }
   return p.sub;
 }
+export function resolveCountryRuns(actor: Record<string,any>, requestedCountries: string[]) {
+  const countryFilter = Boolean(actor.input_schema?.fieldMapping?.countriesField) &&
+    actor.apify_actor_id !== "panix/remote-jobs-scraper";
+  if (!countryFilter) {
+    return { countryFilter: false, countries: [] as string[], missingTargetCountries: false, unsupportedTargetCountries: false };
+  }
+  const supported = arr(actor.supported_countries, 30).map((country:string) => country.toUpperCase());
+  const countries = requestedCountries.filter((country:string) => supported.includes(country.toUpperCase()));
+  return {
+    countryFilter: true,
+    countries,
+    missingTargetCountries: requestedCountries.length === 0,
+    unsupportedTargetCountries: requestedCountries.length > 0 && countries.length === 0,
+  };
+}
+
 export function buildInput(actor: Record<string,any>, plan: Record<string,any>, countryOverride?: string) {
   const schema = actor.input_schema && typeof actor.input_schema === "object" ? actor.input_schema : {};
   const fields = schema.fields && typeof schema.fields === "object" ? schema.fields : {};
@@ -222,13 +238,12 @@ async function validateSources(db:any,ctx:any,apifyToken:string,envName:string, 
     .eq("is_enabled",true).order("actor_name");
   if (error) throw new Error("ACTOR_REGISTRY_LOAD_FAILED");
   const validated = await Promise.all((actors||[]).map(async(actor:any)=>{
-    const mapping = actor.input_schema?.fieldMapping || {};
-    const countryFilter = Boolean(mapping.countriesField) && actor.apify_actor_id !== "panix/remote-jobs-scraper";
-    const supported = arr(actor.supported_countries,30).map(x=>x.toUpperCase());
-    const applicableCountries = countries.filter((c:string)=>supported.includes(c.toUpperCase()));
+    const countryPlan = resolveCountryRuns(actor,countries);
+    const countryFilter = countryPlan.countryFilter;
+    const applicableCountries = countryPlan.countries;
     const built = buildInput(actor,plan);
     const countryInputs = countryFilter
-      ? (applicableCountries.length ? applicableCountries : countries).map((c:string)=>({country:c,...buildInput(actor,plan,c)}))
+      ? applicableCountries.map((c:string)=>({country:c,...buildInput(actor,plan,c)}))
       : [];
     const actorId = actorApiId(actor.apify_actor_id);
     const meta = await apifyGet("https://api.apify.com/v2/actors/"+encodeURIComponent(actorId),apifyToken||undefined);
@@ -260,11 +275,12 @@ async function validateSources(db:any,ctx:any,apifyToken:string,envName:string, 
     if (!apifyToken) blockers.push("APIFY_API_TOKEN is not available to the Edge Function.");
     const maxRun = num(actor.max_run_cost_usd);
     const remaining = Math.max(0,num(actor.max_actor_spend_usd)-num(actor.total_spent_usd));
-    const plannedRunCount = countryInputs.length || 1;
+    const plannedRunCount = countryFilter ? countryInputs.length : 1;
     const plannedActorSpend = round4(maxRun * plannedRunCount);
     if (maxRun<=0 || remaining<=0) blockers.push("Actor spend cap or remaining actor budget is zero.");
     else if (plannedActorSpend > remaining) blockers.push("Remaining actor budget is below the maximum cost for all requested country runs.");
-    if (countryFilter && countries.length && !applicableCountries.length) blockers.push("Actor does not support any requested target country.");
+    if (countryPlan.missingTargetCountries) blockers.push("Target countries are required for this actor; refusing to use an actor default country.");
+    if (countryPlan.unsupportedTargetCountries) blockers.push("Actor does not support any requested target country.");
     const countryScope = actor.apify_actor_id === "panix/remote-jobs-scraper"
       ? "Nigeria applicant eligibility; not a target-country filter"
       : countryFilter ? "one bounded run per supported requested country" : "actor cannot strictly filter target country; country must come from returned listing evidence";
