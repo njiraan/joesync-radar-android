@@ -105,6 +105,9 @@ class MainActivity : ComponentActivity() {
                 onboardingViewModel.clearSession()
                 sourcesViewModel.clearSession()
                 chatViewModel.clearSession()
+                savedJobsViewModel.clearSession()
+                applicationDraftsViewModel.clearSession()
+                selectedSavedJob = null
                 activePage = "chat"
                 activeSessionUserId = state.userId
 
