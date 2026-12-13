@@ -81,4 +81,26 @@ class JobOpportunityMappingTest {
 
         assertNull(row.toJobOpportunityOrNull())
     }
+
+    @Test
+    fun savedOpportunityMappingRequiresMatchingListingAndTenantOwnership() {
+        val savedRow = Json.parseToJsonElement(
+            """{"id":"saved-1","workspace_id":"workspace-1","user_id":"user-1","job_listing_id":"listing-1","stage":"interview","notes":"Follow up next week","outcome_notes":""}"""
+        ).jsonObject
+        val listingRow = Json.parseToJsonElement(
+            """{"id":"listing-1","workspace_id":"workspace-1","user_id":"user-1","title":"Operations Assistant","company_name":"Example Co","source_url":"https://example.com/job/1"}"""
+        ).jsonObject
+
+        val saved = mapSavedJobOpportunity(savedRow, listingRow)
+
+        assertEquals("saved-1", saved?.savedJobId)
+        assertEquals("interview", saved?.stage)
+        assertEquals("Follow up next week", saved?.notes)
+        assertEquals("listing-1", saved?.opportunity?.id)
+
+        val foreignListing = Json.parseToJsonElement(
+            """{"id":"listing-1","workspace_id":"another-workspace","user_id":"another-user","title":"Operations Assistant","company_name":"Example Co","source_url":"https://example.com/job/1"}"""
+        ).jsonObject
+        assertNull(mapSavedJobOpportunity(savedRow, foreignListing))
+    }
 }
