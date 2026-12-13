@@ -13,8 +13,6 @@ import com.joesync.radar.chat.ChatMessage
 import com.joesync.radar.chat.JobChatUiState
 import com.joesync.radar.dashboard.RadarDashboardUiState
 import com.joesync.radar.onboarding.WorkspaceOnboardingUiState
-import com.joesync.radar.queries.NewSearchQuery
-import com.joesync.radar.queries.QueryLibraryUiState
 import com.joesync.radar.sources.SourceRegistryUiState
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 import org.junit.Rule
@@ -47,7 +45,6 @@ class NavigationAcceptanceTest {
                     dashboardState = RadarDashboardUiState(),
                     onboardingState = WorkspaceOnboardingUiState(isLoading = false, completed = true),
                     sourcesState = SourceRegistryUiState(),
-                    queryLibraryState = QueryLibraryUiState(),
                     chatState = chatState,
                     activePage = activePage,
                     darkMode = true,
@@ -72,12 +69,7 @@ class NavigationAcceptanceTest {
                     onOpenSources = { activePage = "sources" },
                     onBackFromSources = { activePage = "dashboard" },
                     onRefreshSources = {},
-                    onOpenQueries = { activePage = "queries" },
-                    onBackFromQueries = { activePage = "dashboard" },
-                    onRefreshQueries = {},
-                    onCreateQuery = { _: NewSearchQuery -> },
-                    onSetQueryActive = { _, _ -> },
-                    onDeleteQuery = {},
+                    onInspectLiveSchemas = {},
                     onUpdateOnboardingForm = {},
                     onSaveOnboarding = {},
                     onRetryOnboarding = {}
@@ -102,13 +94,6 @@ class NavigationAcceptanceTest {
 
         composeRule.onNodeWithText("Back to AI job assistant").performClick()
         composeRule.onNodeWithText(preservedMessage).assertExists()
-
-        composeRule.onNodeWithText("Overview").performClick()
-        composeRule.onNodeWithText("Query Library").performClick()
-        composeRule.onNodeWithText("Query Library").assertExists()
-        composeRule.onNodeWithText("Back to dashboard").performClick()
-        composeRule.onNodeWithText("Your Radar").assertExists()
-        composeRule.onNodeWithText("Back to AI job assistant").performClick()
 
         composeRule.onNodeWithText(preservedMessage).assertExists()
     }
