@@ -26,7 +26,8 @@ data class QuerySourceOption(
     val name: String,
     val platform: String,
     val purpose: String,
-    val countries: List<String>
+    val countries: List<String>,
+    val testStatus: String
 )
 
 data class SavedSearchQuery(
@@ -41,7 +42,10 @@ data class SavedSearchQuery(
     val maxResults: Int,
     val priority: String,
     val isActive: Boolean,
-    val approvalStatus: String
+    val approvalStatus: String,
+    val actorId: String,
+    val apifyActorId: String,
+    val targetCountries: List<String>
 )
 
 data class NewSearchQuery(
@@ -127,7 +131,7 @@ class QueryLibraryViewModel : ViewModel() {
                         if (
                             actorId.isBlank() ||
                             !row.value("config_validation_status").equals("Valid", ignoreCase = true) ||
-                            testStatus !in setOf("Free Tier Ready", "Tested - Pass")
+                            !row.value("live_schema_status").equals("validated", ignoreCase = true)
                         ) {
                             null
                         } else {
@@ -136,7 +140,8 @@ class QueryLibraryViewModel : ViewModel() {
                                 name = row.value("actor_name").ifBlank { actorId },
                                 platform = row.value("platform"),
                                 purpose = row.value("purpose"),
-                                countries = row.arrayValue("supported_countries")
+                                countries = row.arrayValue("supported_countries"),
+                                testStatus = testStatus.ifBlank { "Not Tested" }
                             )
                         }
                     }.sortedBy { it.platform }
@@ -159,7 +164,10 @@ class QueryLibraryViewModel : ViewModel() {
                             maxResults = row.value("max_results").toIntOrNull() ?: 25,
                             priority = row.value("priority").ifBlank { "medium" },
                             isActive = row.value("is_active").toBooleanStrictOrNull() ?: false,
-                            approvalStatus = row.value("approval_status").ifBlank { "pending" }
+                            approvalStatus = row.value("approval_status").ifBlank { "pending" },
+                            actorId = row.value("actor_id"),
+                            apifyActorId = row.value("apify_actor_id"),
+                            targetCountries = row.arrayValue("target_countries")
                         )
                     }.sortedBy { it.name.lowercase() }
 
@@ -212,7 +220,7 @@ class QueryLibraryViewModel : ViewModel() {
                 withContext(Dispatchers.IO) {
                     if (generation != sessionGeneration) return@withContext
                     val selectedSource = _uiState.value.sources.firstOrNull {
-                        query.category.startsWith("Job:") &&
+                        isJobCategory(query.category) &&
                             query.countryCode in it.countries &&
                             (it.actorId == query.platform || it.name == query.platform)
                     }
@@ -269,6 +277,63 @@ class QueryLibraryViewModel : ViewModel() {
                 )
             }
         }
+    }
+
+    fun assignSource(queryId: String, actorId: String, countryCode: String) {
+        val workspace = workspaceId
+        val query = _uiState.value.queries.firstOrNull { it.id == queryId }
+        val source = _uiState.value.sources.firstOrNull { it.actorId == actorId }
+        val country = _uiState.value.countries.firstOrNull { it.code == countryCode }
+        if (workspace.isNullOrBlank() || query == null || source == null || country == null) {
+            _uiState.value = _uiState.value.copy(error = "Refresh the Query Library and choose a valid source and country.")
+            return
+        }
+        if (!isJobCategory(query.category) || countryCode !in source.countries) {
+            _uiState.value = _uiState.value.copy(error = "This source does not support the selected job-query country.")
+            return
+        }
+
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSaving = true, error = null, message = null)
+            try {
+                withContext(Dispatchers.IO) {
+                    if (generation != sessionGeneration) return@withContext
+                    SupabaseClientProvider.client.from("search_queries").update({
+                        set("platform", source.platform)
+                        set("actor_id", source.actorId)
+                        set("apify_actor_id", source.actorId)
+                        set("country_code", country.code)
+                        set("location", country.name)
+                        set("target_countries", JsonArray(listOf(JsonPrimitive(country.code))))
+                    }) {
+                        filter {
+                            eq("id", queryId)
+                            eq("workspace_id", workspace)
+                        }
+                    }
+                }
+                if (generation != sessionGeneration) return@launch
+                load()
+                _uiState.value = _uiState.value.copy(
+                    isSaving = false,
+                    message = "Source mapped to " + query.name + " for " + country.name + ". Actor status: " + source.testStatus + ". Paid execution still requires explicit approval."
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
+                _uiState.value = _uiState.value.copy(
+                    isSaving = false,
+                    error = "Unable to map this source. Confirm workspace permissions and refresh."
+                )
+            }
+        }
+    }
+
+    private fun isJobCategory(category: String): Boolean {
+        val value = category.trim().lowercase()
+        return value.startsWith("job:") || value == "job opportunities" || value.endsWith(" jobs")
     }
 
     fun setActive(queryId: String, active: Boolean) {
