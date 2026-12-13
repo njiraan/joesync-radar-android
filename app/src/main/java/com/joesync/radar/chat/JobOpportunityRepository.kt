@@ -62,7 +62,7 @@ internal fun JsonObject.toJobOpportunityOrNull(): JobOpportunity? {
     val salary = listOfNotNull(
         salaryMin?.takeIf(String::isNotBlank),
         salaryMax?.takeIf(String::isNotBlank)
-    ).takeIf(List<String>::isNotEmpty)?.joinToString("–")
+    ).takeIf { it.isNotEmpty() }?.joinToString("–")
         ?.let { amount -> listOfNotNull(currency?.takeIf(String::isNotBlank), amount).joinToString(" ") }
 
     return JobOpportunity(
@@ -91,5 +91,6 @@ private fun JsonObject.stringValue(key: String): String? =
 
 private fun JsonObject.stringList(key: String): List<String> =
     (this[key] as? JsonArray)?.mapNotNull { item ->
-        item.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank)
+        (item as? kotlinx.serialization.json.JsonPrimitive)
+            ?.contentOrNull?.takeIf(String::isNotBlank)
     }.orEmpty()
