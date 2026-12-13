@@ -1,6 +1,7 @@
 package com.joesync.radar.chat
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -23,6 +28,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +51,8 @@ fun JobChatPanel(
     onApproveSources: () -> Unit,
     onExecuteApproved: () -> Unit,
     onCollectResults: () -> Unit,
-    onOpenOverview: () -> Unit
+    onOpenOverview: () -> Unit,
+    onOpenSources: () -> Unit
 ) {
     var confirmExecution by rememberSaveable { mutableStateOf(false) }
 
@@ -77,7 +85,7 @@ fun JobChatPanel(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ChatHeader(onOpenOverview = onOpenOverview)
+        ChatHeader(onOpenOverview = onOpenOverview, onOpenSources = onOpenSources)
         IntroCard()
 
         LazyColumn(
@@ -253,7 +261,8 @@ fun JobChatPanel(
 }
 
 @Composable
-private fun ChatHeader(onOpenOverview: () -> Unit) {
+private fun ChatHeader(onOpenOverview: () -> Unit, onOpenSources: () -> Unit) {
+    var menuExpanded by rememberSaveable { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -268,7 +277,21 @@ private fun ChatHeader(onOpenOverview: () -> Unit) {
             )
             Text(text = "Job assistant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
-        TextButton(onClick = onOpenOverview) { Text("Overview") }
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(imageVector = Icons.Filled.Menu, contentDescription = "Open navigation menu")
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(
+                    text = { Text("Overview") },
+                    onClick = { menuExpanded = false; onOpenOverview() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Discovery Sources") },
+                    onClick = { menuExpanded = false; onOpenSources() }
+                )
+            }
+        }
     }
 }
 
