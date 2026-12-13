@@ -9,12 +9,19 @@ const RESERVED_TOKENS = 5000;
 function json(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
-function b64url(value: string): Uint8Array {
+function b64url(value: string): Uint8Array<ArrayBuffer> {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const output = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i++) output[i] = binary.charCodeAt(i);
+  return output;
 }
-function bytes(value: string): Uint8Array { return new TextEncoder().encode(value); }
+function bytes(value: string): Uint8Array<ArrayBuffer> {
+  const encoded = new TextEncoder().encode(value);
+  const output = new Uint8Array(new ArrayBuffer(encoded.byteLength));
+  output.set(encoded);
+  return output;
+}
 
 async function vaultKey(root: string): Promise<CryptoKey> {
   const hmac = await crypto.subtle.importKey("raw", bytes(root), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -27,7 +34,7 @@ async function decryptSecret(value: string, root: string): Promise<string> {
   const iv = b64url(parts[1]);
   const tag = b64url(parts[2]);
   const encrypted = b64url(parts[3]);
-  const combined = new Uint8Array(encrypted.length + tag.length);
+  const combined = new Uint8Array(new ArrayBuffer(encrypted.length + tag.length));
   combined.set(encrypted, 0);
   combined.set(tag, encrypted.length);
   const key = await vaultKey(root);
