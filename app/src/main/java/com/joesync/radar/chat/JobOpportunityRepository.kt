@@ -88,7 +88,6 @@ class JobOpportunityRepository {
         require(isValidSavedJobStage(stage)) { "Unsupported application stage." }
 
         val client = SupabaseClientProvider.client
-        val ownershipFilter: io.github.jan.supabase.postgrest.query.FilterOperator.() -> Unit = {}
         val savedRow = client.from("saved_jobs").select {
             filter {
                 eq("id", savedJobId)
