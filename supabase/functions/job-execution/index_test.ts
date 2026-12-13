@@ -1,4 +1,4 @@
-import { buildInput } from "./index.ts";
+import { buildInput, resolveCountryRuns } from "./index.ts";
 
 Deno.test("category-only job plans populate required free-text actor keywords", () => {
   const actor = {
@@ -54,4 +54,37 @@ Deno.test("explicit search keywords take precedence over category fallback", () 
   if (result.input.keywords !== "remote virtual assistant") {
     throw new Error("Explicit keywords must take precedence over category fallback.");
   }
+});
+
+Deno.test("country-filtered actors are blocked when no target country is provided", () => {
+  const actor = {
+    apify_actor_id: "valig/indeed-jobs-scraper",
+    supported_countries: ["US", "GB", "DE", "FR", "NL"],
+    input_schema: { fieldMapping: { countriesField: "country" } },
+  };
+  const plan = resolveCountryRuns(actor, []);
+  if (!plan.countryFilter || !plan.missingTargetCountries || plan.countries.length !== 0) {
+    throw new Error("Country-filtered actor must not fall back to its actor default country.");
+  }
+});
+
+Deno.test("country-filtered actors only receive supported target countries", () => {
+  const actor = {
+    apify_actor_id: "valig/indeed-jobs-scraper",
+    supported_countries: ["US", "GB", "DE", "FR", "NL"],
+    input_schema: { fieldMapping: { countriesField: "country" } },
+  };
+  const plan = resolveCountryRuns(actor, ["US", "NG", "GB"]);
+  if (plan.countries.join(",") !== "US,GB") throw new Error("Unsupported target countries must be excluded.");
+  if (plan.unsupportedTargetCountries) throw new Error("Supported subset should remain runnable.");
+});
+
+Deno.test("Nigeria eligibility actor is not incorrectly treated as target-country filtered", () => {
+  const actor = {
+    apify_actor_id: "panix/remote-jobs-scraper",
+    supported_countries: ["NG"],
+    input_schema: { fieldMapping: { countriesField: "applyFrom" } },
+  };
+  const plan = resolveCountryRuns(actor, []);
+  if (plan.countryFilter || plan.countries.length) throw new Error("PANIX uses Nigeria applicant eligibility, not target-country runs.");
 });
