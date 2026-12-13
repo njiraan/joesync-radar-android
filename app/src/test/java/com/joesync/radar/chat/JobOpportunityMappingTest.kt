@@ -12,7 +12,7 @@ class JobOpportunityMappingTest {
         val row = Json.parseToJsonElement(
             """
             {
-              "id": "listing-uuid-123",
+              "id": "listing-uuid-123",\n              "workspace_id": "workspace-1",\n              "user_id": "user-1",
               "title": "Remote Operations Assistant",
               "company_name": "Example Co",
               "source_platform": "Indeed",
@@ -51,7 +51,7 @@ class JobOpportunityMappingTest {
         val row = Json.parseToJsonElement(
             """
             {
-              "id": "listing-2",
+              "id": "listing-2",\n              "workspace_id": "workspace-1",\n              "user_id": "user-1",
               "title": "Data Entry Clerk",
               "company_name": "Example Ltd",
               "source_url": "https://example.com/job/2"
@@ -70,7 +70,7 @@ class JobOpportunityMappingTest {
     }
 
     @Test
-    fun rejectsRowsWithoutStableListingIdentityOrRequiredFields() {
+    fun rejectsRowsWithoutStableListingIdentityOrOwnershipOrRequiredFields() {
         val row = Json.parseToJsonElement(
             """{"title":"Missing identity","company_name":"Example","source_url":"https://example.com"}"""
         ).jsonObject
