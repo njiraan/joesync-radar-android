@@ -34,7 +34,7 @@ jobs:
         run: deno test supabase/functions/job-execution/index_test.ts
 
       - name: Test job assistant search context
-        run: deno test supabase/functions/_shared/job-search-context_test.ts
+        run: deno test supabase/functions/job-assistant/search-context_test.ts
 
       - name: Type-check job assistant Edge Function
         run: deno check supabase/functions/job-assistant/index.ts
