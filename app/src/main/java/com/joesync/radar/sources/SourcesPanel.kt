@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 fun SourcesPanel(
     state: SourceRegistryUiState,
     onRefresh: () -> Unit,
+    onInspectLiveSchemas: () -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -60,6 +61,20 @@ fun SourcesPanel(
 
         state.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        state.inspectionSummary?.let {
+            Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        }
+        state.inspectionError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        OutlinedButton(
+            onClick = onInspectLiveSchemas,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !state.isInspecting && !state.isLoading,
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text(if (state.isInspecting) "Inspecting live actor schemas…" else "Inspect live Apify schemas (admin)")
         }
 
         state.sources.forEach { source ->
