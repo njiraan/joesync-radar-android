@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performClick
 import com.joesync.radar.auth.AuthUiState
 import com.joesync.radar.chat.ChatMessage
 import com.joesync.radar.chat.JobChatUiState
+import com.joesync.radar.saved.ApplicationDraftsUiState
+import com.joesync.radar.saved.SavedJobsUiState
 import com.joesync.radar.dashboard.RadarDashboardUiState
 import com.joesync.radar.onboarding.WorkspaceOnboardingUiState
 import com.joesync.radar.sources.SourceRegistryUiState
@@ -46,6 +48,9 @@ class NavigationAcceptanceTest {
                     onboardingState = WorkspaceOnboardingUiState(isLoading = false, completed = true),
                     sourcesState = SourceRegistryUiState(),
                     chatState = chatState,
+                    savedJobsState = SavedJobsUiState(),
+                    applicationDraftsState = ApplicationDraftsUiState(),
+                    selectedSavedJob = null,
                     activePage = activePage,
                     darkMode = true,
                     onToggleTheme = {},
@@ -66,6 +71,17 @@ class NavigationAcceptanceTest {
                     onApproveChatSources = {},
                     onExecuteApprovedSearch = {},
                     onCollectSearchResults = {},
+                    onSaveOpportunity = {},
+                    onRejectOpportunity = {},
+                    onUpdateOpportunityStage = { _, _ -> },
+                    onOpenSavedJobs = { activePage = "saved" },
+                    onBackFromSavedJobs = { activePage = "chat" },
+                    onRefreshSavedJobs = {},
+                    onUpdateSavedJobStage = { _, _ -> },
+                    onOpenApplicationDrafts = { activePage = "drafts" },
+                    onBackFromApplicationDrafts = { activePage = "saved" },
+                    onRefreshApplicationDrafts = {},
+                    onSaveApplicationDraft = { _, _, _, _ -> },
                     onOpenSources = { activePage = "sources" },
                     onBackFromSources = { activePage = "dashboard" },
                     onRefreshSources = {},
