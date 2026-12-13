@@ -23,17 +23,26 @@ class SavedJobsViewModel : ViewModel() {
     private val repository = JobOpportunityRepository()
     private val _uiState = MutableStateFlow(SavedJobsUiState())
     val uiState = _uiState.asStateFlow()
+    private var sessionGeneration = 0L
+
+    fun clearSession() {
+        sessionGeneration += 1
+        _uiState.value = SavedJobsUiState()
+    }
 
     fun load() {
         if (_uiState.value.isLoading) return
+        val generation = sessionGeneration
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             try {
                 val jobs = withContext(Dispatchers.IO) { repository.loadSavedOpportunities() }
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(jobs = jobs, isLoading = false)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = "Saved jobs could not be loaded. Check your connection and signed-in workspace, then retry."
@@ -44,6 +53,7 @@ class SavedJobsViewModel : ViewModel() {
 
     fun updateStage(savedJob: SavedJobOpportunity, stage: String) {
         if (!isValidSavedJobStage(stage) || savedJob.savedJobId in _uiState.value.busySavedJobIds) return
+        val generation = sessionGeneration
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 busySavedJobIds = _uiState.value.busySavedJobIds + savedJob.savedJobId,
@@ -59,6 +69,7 @@ class SavedJobsViewModel : ViewModel() {
                         stage
                     )
                 }
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     jobs = _uiState.value.jobs.map {
                         if (it.savedJobId == savedJob.savedJobId) it.copy(stage = stage) else it
@@ -68,6 +79,7 @@ class SavedJobsViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     busySavedJobIds = _uiState.value.busySavedJobIds - savedJob.savedJobId,
                     error = "The application stage could not be updated. Your previous stage has been kept."
