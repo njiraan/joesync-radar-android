@@ -150,20 +150,24 @@ class JobOpportunityRepository {
             it in setOf("saved", "applied", "contacted", "response_received", "interview", "offer", "hired", "rejected")
         }
         if (eventType != null) {
-            client.from("job_feedback_events").insert(buildJsonObject {
-                put("workspace_id", workspaceId)
-                put("user_id", userId)
-                put("saved_job_id", savedJobId)
-                put("job_listing_id", listingId)
-                put("event_type", eventType)
-                put("reason_code", "")
-                put("feedback_text", "")
-                put("feedback_metadata", buildJsonObject {
-                    put("source", "android_application_pipeline")
-                    put("stage", stage)
+            // The saved-job stage is the primary operation. A secondary feedback-event
+            // failure must not make the UI report that the already-committed stage failed.
+            runCatching {
+                client.from("job_feedback_events").insert(buildJsonObject {
+                    put("workspace_id", workspaceId)
+                    put("user_id", userId)
+                    put("saved_job_id", savedJobId)
+                    put("job_listing_id", listingId)
+                    put("event_type", eventType)
+                    put("reason_code", "")
+                    put("feedback_text", "")
+                    put("feedback_metadata", buildJsonObject {
+                        put("source", "android_application_pipeline")
+                        put("stage", stage)
+                    })
+                    put("preference_signal", if (stage == "rejected") -1 else 0)
                 })
-                put("preference_signal", if (stage == "rejected") -1 else 0)
-            })
+            }
         }
     }
 
