@@ -11,7 +11,9 @@ export function buildJobSearchContext(templates: any[] = []) {
       category: String(row.category ?? "").slice(0, 80),
       keywords: Array.isArray(row.keywords) ? row.keywords.slice(0, 12) : [],
       search_phrase: String(row.search_phrase ?? "").slice(0, 700),
-      target_countries: Array.isArray(row.target_countries) ? row.target_countries : [],
+      target_countries: Array.isArray(row.target_countries) && row.target_countries.length
+        ? row.target_countries.slice(0, 12)
+        : DEFAULT_JOB_TARGET_COUNTRIES,
     })),
   };
 }
