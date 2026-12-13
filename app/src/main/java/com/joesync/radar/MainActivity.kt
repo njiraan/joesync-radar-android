@@ -67,6 +67,10 @@ import com.joesync.radar.saved.SavedJobsUiState
 import com.joesync.radar.saved.ApplicationDraftsPanel
 import com.joesync.radar.saved.ApplicationDraftsViewModel
 import com.joesync.radar.saved.ApplicationDraftsUiState
+import com.joesync.radar.queries.QueryLibraryPanel
+import com.joesync.radar.queries.QueryLibraryUiState
+import com.joesync.radar.queries.QueryLibraryViewModel
+import com.joesync.radar.queries.NewSearchQuery
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 
 class MainActivity : ComponentActivity() {
@@ -77,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private val chatViewModel: JobChatViewModel by viewModels()
     private val savedJobsViewModel: SavedJobsViewModel by viewModels()
     private val applicationDraftsViewModel: ApplicationDraftsViewModel by viewModels()
+    private val queryLibraryViewModel: QueryLibraryViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,6 +95,7 @@ class MainActivity : ComponentActivity() {
             val chatState by chatViewModel.uiState.collectAsStateWithLifecycle()
             val savedJobsState by savedJobsViewModel.uiState.collectAsStateWithLifecycle()
             val applicationDraftsState by applicationDraftsViewModel.uiState.collectAsStateWithLifecycle()
+            val queryLibraryState by queryLibraryViewModel.uiState.collectAsStateWithLifecycle()
             var selectedSavedJob by remember { mutableStateOf<com.joesync.radar.chat.SavedJobOpportunity?>(null) }
             var activePage by rememberSaveable { mutableStateOf("chat") }
             var activeSessionUserId by remember { mutableStateOf<String?>(null) }
@@ -107,6 +113,7 @@ class MainActivity : ComponentActivity() {
                 chatViewModel.clearSession()
                 savedJobsViewModel.clearSession()
                 applicationDraftsViewModel.clearSession()
+                queryLibraryViewModel.clearSession()
                 selectedSavedJob = null
                 activePage = "chat"
                 activeSessionUserId = state.userId
@@ -128,6 +135,7 @@ class MainActivity : ComponentActivity() {
                 if (state.userId != null && activePage == "sources") sourcesViewModel.load()
                 if (state.userId != null && activePage == "saved") savedJobsViewModel.load()
                 if (state.userId != null && activePage == "drafts") selectedSavedJob?.let(applicationDraftsViewModel::load)
+                if (state.userId != null && activePage == "queries") queryLibraryViewModel.load()
             }
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
@@ -139,6 +147,7 @@ class MainActivity : ComponentActivity() {
                     chatState = chatState,
                     savedJobsState = savedJobsState,
                     applicationDraftsState = applicationDraftsState,
+                    queryLibraryState = queryLibraryState,
                     selectedSavedJob = selectedSavedJob,
                     activePage = activePage,
                     darkMode = darkMode,
@@ -152,6 +161,13 @@ class MainActivity : ComponentActivity() {
                     onSignOut = authViewModel::signOut,
                     onRefreshDashboard = dashboardViewModel::refresh,
                     onOpenDashboard = { activePage = "dashboard" },
+                    onOpenQueryLibrary = { activePage = "queries" },
+                    onBackFromQueryLibrary = { activePage = "dashboard" },
+                    onRefreshQueryLibrary = queryLibraryViewModel::load,
+                    onCreateQuery = queryLibraryViewModel::create,
+                    onAssignQuerySource = queryLibraryViewModel::assignSource,
+                    onSetQueryActive = queryLibraryViewModel::setActive,
+                    onDeleteQuery = queryLibraryViewModel::delete,
                     onOpenChat = { activePage = "chat" },
                     onUpdateChatDraft = chatViewModel::updateDraft,
                     onSendChat = { chatViewModel.sendMessage() },
@@ -193,6 +209,7 @@ internal fun JoeSyncRadarRoot(
     chatState: JobChatUiState,
     savedJobsState: SavedJobsUiState,
     applicationDraftsState: ApplicationDraftsUiState,
+    queryLibraryState: QueryLibraryUiState,
     selectedSavedJob: com.joesync.radar.chat.SavedJobOpportunity?,
     activePage: String,
     darkMode: Boolean,
@@ -206,6 +223,13 @@ internal fun JoeSyncRadarRoot(
     onSignOut: () -> Unit,
     onRefreshDashboard: () -> Unit,
     onOpenDashboard: () -> Unit,
+    onOpenQueryLibrary: () -> Unit,
+    onBackFromQueryLibrary: () -> Unit,
+    onRefreshQueryLibrary: () -> Unit,
+    onCreateQuery: (NewSearchQuery) -> Unit,
+    onAssignQuerySource: (String, String, String) -> Unit,
+    onSetQueryActive: (String, Boolean) -> Unit,
+    onDeleteQuery: (String) -> Unit,
     onOpenChat: () -> Unit,
     onUpdateChatDraft: (String) -> Unit,
     onSendChat: () -> Unit,
@@ -279,7 +303,8 @@ internal fun JoeSyncRadarRoot(
                     onUpdateOpportunityStage = onUpdateOpportunityStage,
                     onOpenSavedJobs = onOpenSavedJobs,
                     onOpenOverview = onOpenDashboard,
-                    onOpenSources = onOpenSources
+                    onOpenSources = onOpenSources,
+                    onOpenQueries = onOpenQueryLibrary
                 )
                 state.signedIn && onboardingState.completed && activePage == "saved" -> SavedJobsPanel(
                     state = savedJobsState,
@@ -294,6 +319,15 @@ internal fun JoeSyncRadarRoot(
                     onBack = onBackFromApplicationDrafts,
                     onRefresh = onRefreshApplicationDrafts,
                     onSave = onSaveApplicationDraft
+                )
+                state.signedIn && onboardingState.completed && activePage == "queries" -> QueryLibraryPanel(
+                    state = queryLibraryState,
+                    onRefresh = onRefreshQueryLibrary,
+                    onBack = onBackFromQueryLibrary,
+                    onCreate = onCreateQuery,
+                    onAssignSource = onAssignQuerySource,
+                    onSetActive = onSetQueryActive,
+                    onDelete = onDeleteQuery
                 )
                 state.signedIn && onboardingState.completed && activePage == "sources" -> SourcesPanel(
                     state = sourcesState,
