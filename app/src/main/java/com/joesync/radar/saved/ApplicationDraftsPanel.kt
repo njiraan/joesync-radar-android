@@ -161,6 +161,7 @@ data class ApplicationDraftsUiState(
     val drafts: List<ApplicationDraft> = emptyList(),
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
+    val savingSavedJobId: String? = null,
     val error: String? = null
 )
 
@@ -211,7 +212,7 @@ class ApplicationDraftsViewModel : ViewModel() {
         val requestedJobId = saved.savedJobId
         val requestGeneration = loadGeneration
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSaving = true, error = null)
+            _uiState.value = _uiState.value.copy(isSaving = true, savingSavedJobId = requestedJobId, error = null)
             try {
                 withContext(Dispatchers.IO) { repository.save(saved, draftId, draftType, subject, body) }
                 val drafts = withContext(Dispatchers.IO) { repository.load(saved) }
@@ -221,14 +222,16 @@ class ApplicationDraftsViewModel : ViewModel() {
                     } else {
                         _uiState.value.drafts
                     },
-                    isSaving = false
+                    isSaving = false,
+                    savingSavedJobId = null
                 )
             } catch (error: CancellationException) {
-                _uiState.value = _uiState.value.copy(isSaving = false)
+                _uiState.value = _uiState.value.copy(isSaving = false, savingSavedJobId = null)
                 throw error
             } catch (error: IllegalArgumentException) {
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
+                    savingSavedJobId = null,
                     error = error.message.takeIf {
                         activeSavedJobId == requestedJobId && loadGeneration == requestGeneration
                     }
@@ -236,6 +239,7 @@ class ApplicationDraftsViewModel : ViewModel() {
             } catch (_: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
+                    savingSavedJobId = null,
                     error = if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
                         "Your draft could not be saved. Your existing draft has been kept."
                     } else {
@@ -263,8 +267,8 @@ fun ApplicationDraftsPanel(
     var typeMenuOpen by rememberSaveable(saved.savedJobId) { mutableStateOf(false) }
     var saveWasInProgress by rememberSaveable(saved.savedJobId) { mutableStateOf(false) }
 
-    LaunchedEffect(state.isSaving, state.error) {
-        if (state.isSaving) {
+    LaunchedEffect(state.isSaving, state.savingSavedJobId, state.error, saved.savedJobId) {
+        if (state.isSaving && state.savingSavedJobId == saved.savedJobId) {
             saveWasInProgress = true
         } else if (saveWasInProgress) {
             if (state.error == null) {
@@ -331,8 +335,8 @@ fun ApplicationDraftsPanel(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { onSave(editingId, draftType, subject, body) },
-                            enabled = !state.isSaving && body.isNotBlank()
-                        ) { Text(if (state.isSaving) "Saving…" else "Save draft") }
+                            enabled = !(state.isSaving && state.savingSavedJobId == saved.savedJobId) && body.isNotBlank()
+                        ) { Text(if (state.isSaving && state.savingSavedJobId == saved.savedJobId) "Saving…" else "Save draft") }
                         TextButton(onClick = { editorOpen = false }) { Text("Cancel") }
                     }
                 }
