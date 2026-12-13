@@ -47,9 +47,15 @@ fun SourcesPanel(
         }
 
         Text(
-            text = "${state.sources.count { it.enabled }} enabled · ${state.sources.count { it.testStatus.equals("passed", true) || it.testStatus.equals("valid", true) }} marked tested · ${state.sources.size} registered",
+            text = "${state.sources.count { it.enabled }} enabled · ${state.sources.count { it.testStatus.equals("passed", true) }} execution-tested · ${state.sources.size} registered",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary
+        )
+
+        Text(
+            text = "Important: Enabled only means the source is switched on in the registry. It is not ready to run until its actor configuration is validated and an execution test passes. No paid runs start from this screen.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         state.error?.let {
@@ -103,7 +109,7 @@ private fun SourceCard(source: RadarSource) {
             )
             Text(source.actorId, style = MaterialTheme.typography.bodySmall)
             Text(
-                text = "Configuration: ${source.configurationStatus} · Test: ${source.testStatus}",
+                text = "Configuration: ${source.configurationStatus} · Execution test: ${source.testStatus}",
                 style = MaterialTheme.typography.bodyMedium
             )
             if (source.purpose.isNotBlank()) {
@@ -118,7 +124,7 @@ private fun SourceCard(source: RadarSource) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = if (source.enabled) "Enabled" else "Disabled",
+                    text = if (source.enabled) "Registry enabled" else "Registry disabled",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (source.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 )
