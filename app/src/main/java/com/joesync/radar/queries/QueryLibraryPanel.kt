@@ -48,6 +48,7 @@ fun QueryLibraryPanel(
     onRefresh: () -> Unit,
     onBack: () -> Unit,
     onCreate: (NewSearchQuery) -> Unit,
+    onAssignSource: (String, String, String) -> Unit,
     onSetActive: (String, Boolean) -> Unit,
     onDelete: (String) -> Unit
 ) {
@@ -117,7 +118,7 @@ fun QueryLibraryPanel(
                         onClick = { platform = "Unassigned"; platformExpanded = false }
                     )
                     state.sources
-                        .filter { category.startsWith("Job:") && countryCode in it.countries }
+                        .filter { isJobQuery(category) && countryCode in it.countries }
                         .forEach { source ->
                         DropdownMenuItem(
                             text = { Text("${source.name} · ${source.platform}") },
@@ -126,11 +127,11 @@ fun QueryLibraryPanel(
                     }
                 }
                 val compatibleSources = state.sources.filter {
-                    category.startsWith("Job:") && countryCode in it.countries
+                    isJobQuery(category) && countryCode in it.countries
                 }
                 if (compatibleSources.isEmpty()) {
                     Text(
-                        if (category.startsWith("Job:")) {
+                        if (isJobQuery(category)) {
                             "No execution-tested job source is available for this country yet. Save as an unassigned draft; actor testing is a separate gated step."
                         } else {
                             "Current registered actors are job-board sources and have not passed an execution test yet. Service or founder-pain sources also need to be registered before assignment."
@@ -242,6 +243,18 @@ fun QueryLibraryPanel(
         }
 
         state.queries.forEach { query ->
+            var assignmentCountry by rememberSaveable(query.id) {
+                mutableStateOf(query.countryCode.ifBlank { state.countries.firstOrNull()?.code.orEmpty() })
+            }
+            var assignmentActor by rememberSaveable(query.id) {
+                mutableStateOf(query.apifyActorId)
+            }
+            var assignmentCountryExpanded by rememberSaveable(query.id) { mutableStateOf(false) }
+            var assignmentActorExpanded by rememberSaveable(query.id) { mutableStateOf(false) }
+            val jobQuery = isJobQuery(query.category)
+            val compatibleSources = state.sources.filter { assignmentCountry in it.countries }
+            val selectedSource = compatibleSources.firstOrNull { it.actorId == assignmentActor }
+
             Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -253,6 +266,66 @@ fun QueryLibraryPanel(
                     Text(query.searchPhrase, style = MaterialTheme.typography.bodyMedium)
                     if (query.keywords.isNotEmpty()) {
                         Text("Keywords: ${query.keywords.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (jobQuery) {
+                        Text("SOURCE MAPPING", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("Choose one target country and a schema-validated actor. Mapping does not run the actor.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedButton(
+                            onClick = { assignmentCountryExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(state.countries.firstOrNull { it.code == assignmentCountry }?.name ?: "Select target country")
+                        }
+                        DropdownMenu(
+                            expanded = assignmentCountryExpanded,
+                            onDismissRequest = { assignmentCountryExpanded = false }
+                        ) {
+                            state.countries.forEach { country ->
+                                DropdownMenuItem(
+                                    text = { Text(country.name) },
+                                    onClick = {
+                                        assignmentCountry = country.code
+                                        if (compatibleSources.none { it.actorId == assignmentActor && country.code in it.countries }) {
+                                            assignmentActor = ""
+                                        }
+                                        assignmentCountryExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { assignmentActorExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = compatibleSources.isNotEmpty()
+                        ) {
+                            Text(selectedSource?.let { "${it.name} · ${it.testStatus}" } ?: "Select a compatible source")
+                        }
+                        DropdownMenu(
+                            expanded = assignmentActorExpanded,
+                            onDismissRequest = { assignmentActorExpanded = false }
+                        ) {
+                            compatibleSources.forEach { source ->
+                                DropdownMenuItem(
+                                    text = { Text("${source.name} · ${source.platform} · ${source.testStatus}") },
+                                    onClick = {
+                                        assignmentActor = source.actorId
+                                        assignmentActorExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                        if (compatibleSources.isEmpty()) {
+                            Text("No enabled, schema-validated actor currently supports this country.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        } else {
+                            Text("Actor execution status: ${selectedSource?.testStatus ?: "Not assigned"}. Paid execution remains behind the separate approval step.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Button(
+                            onClick = { onAssignSource(query.id, assignmentActor, assignmentCountry) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !state.isSaving && assignmentActor.isNotBlank() && selectedSource != null
+                        ) {
+                            Text(if (state.isSaving) "Saving mapping…" else "Save source mapping")
+                        }
                     }
                     Text(
                         "${query.maxResults} max results · ${query.priority} priority · ${query.approvalStatus}",
@@ -289,4 +362,10 @@ fun QueryLibraryPanel(
             }
         )
     }
+}
+
+
+private fun isJobQuery(category: String): Boolean {
+    val value = category.trim().lowercase()
+    return value.startsWith("job:") || value == "job opportunities" || value.endsWith(" jobs")
 }
