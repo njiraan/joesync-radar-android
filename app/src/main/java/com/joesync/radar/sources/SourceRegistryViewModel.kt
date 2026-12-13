@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.functions.functions
+import io.ktor.client.call.body
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +16,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -36,7 +40,10 @@ data class RadarSource(
 data class SourceRegistryUiState(
     val isLoading: Boolean = false,
     val sources: List<RadarSource> = emptyList(),
-    val error: String? = null
+    val error: String? = null,
+    val isInspecting: Boolean = false,
+    val inspectionSummary: String? = null,
+    val inspectionError: String? = null
 )
 
 class SourceRegistryViewModel : ViewModel() {
@@ -51,6 +58,44 @@ class SourceRegistryViewModel : ViewModel() {
         loadJob?.cancel()
         loadJob = null
         _uiState.value = SourceRegistryUiState()
+    }
+
+
+    fun inspectLiveSchemas() {
+        if (_uiState.value.isInspecting) return
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isInspecting = true,
+                inspectionError = null,
+                inspectionSummary = null
+            )
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    SupabaseClientProvider.client.functions.invoke(
+                        function = "job-execution",
+                        body = buildJsonObject { put("mode", "inspect_registry") }
+                    ).body<JsonObject>()
+                }
+                if (generation != sessionGeneration) return@launch
+                val total = (response["source_count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                val ready = (response["sources_ready_for_approval"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                val blocked = (response["sources_blocked"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                _uiState.value = _uiState.value.copy(
+                    isInspecting = false,
+                    inspectionSummary = "Live schema inspection finished: $total sources checked, $ready ready for a future approval, $blocked blocked. No actor runs were started and no paid searches were submitted."
+                )
+                load()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (generation != sessionGeneration) return@launch
+                _uiState.value = _uiState.value.copy(
+                    isInspecting = false,
+                    inspectionError = "Live schema inspection failed. Confirm you are signed in with the JoeSync platform-admin account, then retry. No actor runs were started."
+                )
+            }
+        }
     }
 
     fun load() {
@@ -68,9 +113,10 @@ class SourceRegistryViewModel : ViewModel() {
                         .sortedWith(compareBy<RadarSource>({ it.platform }, { it.name }))
                 }
                 if (generation != sessionGeneration) return@launch
-                _uiState.value = SourceRegistryUiState(
+                _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    sources = sources
+                    sources = sources,
+                    error = null
                 )
             } catch (error: CancellationException) {
                 throw error
