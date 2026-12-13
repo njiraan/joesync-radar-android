@@ -62,6 +62,10 @@ class JobChatScreenshotTest {
                         onApproveSources = {},
                         onExecuteApproved = {},
                         onCollectResults = {},
+                        onSaveOpportunity = {},
+                        onRejectOpportunity = {},
+                        onUpdateOpportunityStage = { _, _ -> },
+                        onOpenSavedJobs = {},
                         onOpenOverview = {},
                         onOpenSources = {}
                     )
