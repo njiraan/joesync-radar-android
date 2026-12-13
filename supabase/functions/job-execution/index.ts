@@ -78,6 +78,9 @@ function buildInput(actor: Record<string,any>, plan: Record<string,any>, country
   const mapping = schema.fieldMapping && typeof schema.fieldMapping === "object" ? schema.fieldMapping : {};
   const keywords = arr(plan.keywords,12);
   const categories = arr(plan.job_categories,8);
+  // Category-only plans are valid search briefs too. Use categories as keyword
+  // fallback for actors whose required input is a free-text keyword field.
+  const searchTerms = keywords.length ? keywords : categories;
   const countries = (countryOverride ? [countryOverride] : arr(plan.countries,12)).map((c:string)=>countryCode(c)||c.toUpperCase());
   const input: Record<string,unknown> = actor.input_config && typeof actor.input_config === "object"
     ? structuredClone(actor.input_config) : {};
@@ -88,8 +91,8 @@ function buildInput(actor: Record<string,any>, plan: Record<string,any>, country
     input[maxField] = Math.max(floor,Math.min(25,num(actor.max_items_per_run,25),cap));
   }
   const keywordField = str(mapping.keywordsField);
-  if (keywordField && fields[keywordField] && keywords.length) {
-    input[keywordField] = fields[keywordField].type === "string" ? keywords.join(" OR ") : keywords;
+  if (keywordField && fields[keywordField] && searchTerms.length) {
+    input[keywordField] = fields[keywordField].type === "string" ? searchTerms.join(" OR ") : searchTerms;
   }
   const countryField = str(mapping.countriesField);
   if (actor.apify_actor_id !== "panix/remote-jobs-scraper" && countryField && fields[countryField] && countries.length) {
@@ -110,8 +113,8 @@ function buildInput(actor: Record<string,any>, plan: Record<string,any>, country
   for (const [field,value] of mappings) {
     if (fields[field] && !input[field] && value.length) input[field] = value;
   }
-  if (actor.apify_actor_id === "apidojo/twitter-scraper-lite" && keywords.length) {
-    input.searchTerms = keywords.slice(0,8).map(k => countries.length ? k + " " + countries.map(countryName).join(" OR ") : k);
+  if (actor.apify_actor_id === "apidojo/twitter-scraper-lite" && searchTerms.length) {
+    input.searchTerms = searchTerms.slice(0,8).map(k => countries.length ? k + " " + countries.map(countryName).join(" OR ") : k);
   }
   const missing = Object.entries(fields)
     .filter(([key,def]:[string,any]) => def?.required === true &&
