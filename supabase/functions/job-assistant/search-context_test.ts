@@ -20,3 +20,19 @@ Deno.test("approved query templates are reduced to bounded search context", () =
   if (context.query_templates[0].keywords.length !== 2) throw new Error("Expected saved keywords to be retained.");
   if (context.query_templates[0].search_phrase !== "Remote roles open to Nigeria applicants") throw new Error("Expected saved search phrase to be retained.");
 });
+
+Deno.test("approved job templates inherit the default target countries when unassigned", () => {
+  const context = buildJobSearchContext([{ query_name: "Backend Development Jobs", target_countries: [] }]);
+  const countries = context.query_templates[0]?.target_countries ?? [];
+  if (countries.join(",") !== "US,GB,DE,FR,NL") {
+    throw new Error("Unassigned approved templates should inherit the default target countries.");
+  }
+});
+
+Deno.test("explicit template target countries override defaults", () => {
+  const context = buildJobSearchContext([{ query_name: "Regional Jobs", target_countries: ["DE", "FR"] }]);
+  const countries = context.query_templates[0]?.target_countries ?? [];
+  if (countries.join(",") !== "DE,FR") {
+    throw new Error("Explicit template countries must be preserved.");
+  }
+});
