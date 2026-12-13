@@ -77,17 +77,20 @@ Deno.serve(async (req: Request) => {
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   if (!token || token.length > 8192 || token.includes(" ")) return json({ error: "A valid Clerk session is required.", code: "CLERK_SESSION_REQUIRED" }, 401);
 
+  let stage = "clerk_auth";
   try {
     const clerkUserId = await verifyClerk(token);
+    stage = "server_configuration";
     const url = Deno.env.get("SUPABASE_URL");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !serviceKey) return json({ error: "Server configuration is incomplete.", code: "SERVER_NOT_CONFIGURED" }, 503);
+    if (!url || !serviceKey) { console.error("job-assistant blocked", JSON.stringify({ stage, code: "SERVER_NOT_CONFIGURED", hasUrl: Boolean(url), hasServiceKey: Boolean(serviceKey) })); return json({ error: "Server configuration is incomplete.", code: "SERVER_NOT_CONFIGURED" }, 503); }
     const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     if (!body || typeof body !== "object") return json({ error: "A JSON request body is required." }, 400);
     const message = text(body.message, 6000);
     if (!message) return json({ error: "Enter a message before sending." }, 400);
 
+    stage = "load_account";
     const { data: appUser, error: userError } = await db.from("app_users").select("id").eq("clerk_user_id", clerkUserId).maybeSingle();
     if (userError || !appUser?.id) return json({ error: "JoeSync account not found.", code: "ACCOUNT_NOT_FOUND" }, 403);
     const { data: member, error: memberError } = await db.from("workspace_members").select("workspace_id").eq("user_id", appUser.id).maybeSingle();
@@ -95,6 +98,7 @@ Deno.serve(async (req: Request) => {
     const workspaceId = member.workspace_id as string;
     const userId = appUser.id as string;
 
+    stage = "load_or_create_conversation";
     let conversationId = text(body.conversation_id, 80);
     if (conversationId) {
       const { data: conversation } = await db.from("job_conversations").select("id").eq("id", conversationId).eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle();
@@ -105,6 +109,7 @@ Deno.serve(async (req: Request) => {
       if (error || !created) return json({ error: "Unable to start conversation.", code: "CONVERSATION_CREATE_FAILED" }, 503);
       conversationId = created.id;
     }
+    stage = "save_user_message";
     const { error: messageError } = await db.from("job_messages").insert({ workspace_id: workspaceId, user_id: userId, conversation_id: conversationId, role: "user", content: message, message_type: "text" });
     if (messageError) return json({ error: "Unable to save message.", code: "MESSAGE_SAVE_FAILED" }, 503);
 
@@ -118,6 +123,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Unable to update conversation activity.", code: "CONVERSATION_ACTIVITY_UPDATE_FAILED" }, 503);
     }
 
+    stage = "load_profiles_and_provider";
     const [candidateResult, intelligenceResult, providerResult, queryTemplatesResult] = await Promise.all([
       db.from("job_candidate_profiles").select("full_name,headline,professional_summary,location,skills,experience_level,years_experience,preferred_job_categories,preferred_countries,preferred_work_arrangements,salary_min,salary_max,salary_currency,availability").eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle(),
       db.from("job_intelligence_profiles").select("explicit_preferences,learned_preferences,preferred_categories,excluded_categories,preferred_countries,preferred_work_arrangements,salary_min,salary_max,salary_currency,preferred_experience_level").eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle(),
@@ -126,23 +132,27 @@ Deno.serve(async (req: Request) => {
     ]);
     const provider = providerResult.data;
     if (providerResult.error || !provider || !["groq", "gemini", "openrouter", "ollama_cloud"].includes(provider.provider_id) || provider.free_tier_confirmed !== true || !provider.model || !provider.encrypted_api_key) {
+      console.error("job-assistant blocked", JSON.stringify({ stage, code: "AI_PROVIDER_NOT_READY", providerFound: Boolean(provider), providerQueryError: providerResult.error?.code ?? null, providerId: provider?.provider_id ?? null }));
       return json({ error: "No enabled, confirmed free AI provider is configured.", code: "AI_PROVIDER_NOT_READY", conversation_id: conversationId }, 503);
     }
+    stage = "decrypt_provider_credential";
     const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY") || serviceKey;
     let apiKey = "";
     try { apiKey = await decryptSecret(provider.encrypted_api_key, root); }
-    catch { return json({ error: "Saved AI credential could not be decrypted.", code: "PROVIDER_CREDENTIAL_DECRYPT_FAILED" }, 503); }
+    catch (error) { console.error("job-assistant blocked", JSON.stringify({ stage, code: "PROVIDER_CREDENTIAL_DECRYPT_FAILED", detail: error instanceof Error ? error.message.slice(0, 100) : "unknown" })); return json({ error: "Saved AI credential could not be decrypted.", code: "PROVIDER_CREDENTIAL_DECRYPT_FAILED" }, 503); }
 
     const caps = [provider.daily_request_cap, provider.daily_token_cap, provider.requests_per_minute_cap, provider.input_tokens_per_minute_cap].map(Number);
     if (!caps.every((n) => Number.isSafeInteger(n) && n > 0) || RESERVED_TOKENS > caps[1] || RESERVED_TOKENS > caps[3]) {
       return json({ error: "AI usage limits are not configured safely.", code: "AI_PROVIDER_LIMITS_INVALID" }, 503);
     }
+    stage = "reserve_provider_quota";
     const { data: reserved, error: reserveError } = await db.rpc("reserve_ai_provider_request", {
       p_provider: provider.provider_id, p_daily_request_cap: caps[0], p_daily_token_cap: caps[1],
       p_minute_request_cap: caps[2], p_minute_token_cap: caps[3], p_reserved_tokens: RESERVED_TOKENS,
     });
     if (reserveError || reserved !== true) return json({ error: "AI provider quota reached. Try again later.", code: "AI_PROVIDER_QUOTA_EXHAUSTED" }, 429);
 
+    stage = "load_chat_history";
     const { data: history, error: historyError } = await db.from("job_messages").select("role,content")
       .eq("conversation_id", conversationId).eq("workspace_id", workspaceId).eq("user_id", userId)
       .order("created_at", { ascending: false }).limit(8);
@@ -184,6 +194,7 @@ Deno.serve(async (req: Request) => {
       await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
       return json({ error: "Configured AI provider is not supported.", code: "AI_PROVIDER_UNSUPPORTED" }, 503);
     }
+    stage = "call_ai_provider";
     let upstream: Response;
     try {
       upstream = await fetch(baseUrl + "/chat/completions", {
@@ -228,6 +239,7 @@ Deno.serve(async (req: Request) => {
     const actual = Math.max(0, Math.min(10000000, Number(usage?.prompt_tokens ?? 0) + Number(usage?.completion_tokens ?? 0)));
     await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: actual || RESERVED_TOKENS });
 
+    stage = "save_assistant_reply";
     const { data: savedReply, error: saveReplyError } = await db.from("job_messages").insert({
       workspace_id: workspaceId, user_id: userId, conversation_id: conversationId,
       role: "assistant", content: reply.assistant_message,
@@ -249,6 +261,7 @@ Deno.serve(async (req: Request) => {
     });
   } catch (error) {
     const code = error instanceof Error ? error.message : "INTERNAL_ERROR";
+    console.error("job-assistant failure", JSON.stringify({ stage, code: code.slice(0, 100) }));
     if (code === "CLERK_AUTH_NOT_CONFIGURED") return json({ error: "Clerk authentication is not configured.", code }, 503);
     return json({ error: "The request could not be authenticated or processed.", code: code === "CLERK_SESSION_INVALID" ? code : "JOB_ASSISTANT_INTERNAL_ERROR" }, code === "CLERK_SESSION_INVALID" ? 401 : 500);
   }
