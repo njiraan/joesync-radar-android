@@ -113,10 +113,10 @@ Deno.serve(async (req: Request) => {
     const [candidateResult, intelligenceResult, providerResult] = await Promise.all([
       db.from("job_candidate_profiles").select("full_name,headline,professional_summary,location,skills,experience_level,years_experience,preferred_job_categories,preferred_countries,preferred_work_arrangements,salary_min,salary_max,salary_currency,availability").eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle(),
       db.from("job_intelligence_profiles").select("explicit_preferences,learned_preferences,preferred_categories,excluded_categories,preferred_countries,preferred_work_arrangements,salary_min,salary_max,salary_currency,preferred_experience_level").eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle(),
-      db.from("workspace_provider_credentials").select("api_base_url,model,encrypted_api_key,enabled,free_tier_confirmed,daily_request_cap,daily_token_cap,requests_per_minute_cap,input_tokens_per_minute_cap").eq("workspace_id", workspaceId).eq("provider_id", "groq").eq("enabled", true).maybeSingle(),
+      db.from("workspace_provider_credentials").select("provider_id,api_base_url,api_protocol,model,encrypted_api_key,enabled,free_tier_confirmed,priority,daily_request_cap,daily_token_cap,requests_per_minute_cap,input_tokens_per_minute_cap").eq("workspace_id", workspaceId).eq("enabled", true).eq("api_protocol", "openai_compatible").order("priority", { ascending: true }).limit(1).maybeSingle(),
     ]);
     const provider = providerResult.data;
-    if (providerResult.error || !provider || provider.free_tier_confirmed !== true || !provider.model || !provider.encrypted_api_key) {
+    if (providerResult.error || !provider || !["groq", "gemini", "openrouter", "ollama_cloud"].includes(provider.provider_id) || provider.free_tier_confirmed !== true || !provider.model || !provider.encrypted_api_key) {
       return json({ error: "No enabled, confirmed free AI provider is configured.", code: "AI_PROVIDER_NOT_READY", conversation_id: conversationId }, 503);
     }
     const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY") || serviceKey;
@@ -129,7 +129,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "AI usage limits are not configured safely.", code: "AI_PROVIDER_LIMITS_INVALID" }, 503);
     }
     const { data: reserved, error: reserveError } = await db.rpc("reserve_ai_provider_request", {
-      p_provider: "groq", p_daily_request_cap: caps[0], p_daily_token_cap: caps[1],
+      p_provider: provider.provider_id, p_daily_request_cap: caps[0], p_daily_token_cap: caps[1],
       p_minute_request_cap: caps[2], p_minute_token_cap: caps[3], p_reserved_tokens: RESERVED_TOKENS,
     });
     if (reserveError || reserved !== true) return json({ error: "AI provider quota reached. Try again later.", code: "AI_PROVIDER_QUOTA_EXHAUSTED" }, 429);
@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
       .eq("conversation_id", conversationId).eq("workspace_id", workspaceId).eq("user_id", userId)
       .order("created_at", { ascending: false }).limit(8);
     if (historyError) {
-      await db.rpc("settle_ai_provider_request", { p_provider: "groq", p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
+      await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
       return json({ error: "Unable to load chat history.", code: "HISTORY_LOAD_FAILED" }, 503);
     }
     const profile = {
@@ -161,7 +161,17 @@ Deno.serve(async (req: Request) => {
       JSON.stringify(profile).slice(0, 5000),
     ].join("\\n\\n");
     const messages = (history ?? []).slice().reverse().slice(-6).map((row: { role: string; content: string }) => ({ role: row.role === "assistant" ? "assistant" : "user", content: row.content.slice(-900) }));
-    const baseUrl = "https://api.groq.com/openai/v1";
+    const providerBaseUrls: Record<string, string> = {
+      groq: "https://api.groq.com/openai/v1",
+      gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
+      openrouter: "https://openrouter.ai/api/v1",
+      ollama_cloud: "https://ollama.com/v1",
+    };
+    const baseUrl = providerBaseUrls[provider.provider_id];
+    if (!baseUrl) {
+      await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
+      return json({ error: "Configured AI provider is not supported.", code: "AI_PROVIDER_UNSUPPORTED" }, 503);
+    }
     let upstream: Response;
     try {
       upstream = await fetch(baseUrl + "/chat/completions", {
@@ -171,11 +181,11 @@ Deno.serve(async (req: Request) => {
         signal: AbortSignal.timeout(30000),
       });
     } catch {
-      await db.rpc("settle_ai_provider_request", { p_provider: "groq", p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
+      await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
       return json({ error: "AI provider could not be reached. Your message is saved; please retry.", code: "AI_PROVIDER_NETWORK_ERROR", conversation_id: conversationId }, 502);
     }
     if (!upstream.ok) {
-      await db.rpc("settle_ai_provider_request", { p_provider: "groq", p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
+      await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
       const status = upstream.status === 429 ? 429 : upstream.status === 401 || upstream.status === 403 ? 503 : 502;
       return json({ error: "AI provider request failed.", code: status === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_UPSTREAM_ERROR", conversation_id: conversationId }, status);
     }
@@ -184,7 +194,7 @@ Deno.serve(async (req: Request) => {
     const responseMessage = choices[0]?.message as Record<string, unknown> | undefined;
     const raw = typeof responseMessage?.content === "string" ? responseMessage.content : "";
     if (!raw.trim()) {
-      await db.rpc("settle_ai_provider_request", { p_provider: "groq", p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
+      await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
       return json({ error: "AI provider returned an empty response.", code: "AI_PROVIDER_EMPTY_RESPONSE" }, 502);
     }
     const reply = parseReply(raw);
@@ -204,7 +214,7 @@ Deno.serve(async (req: Request) => {
     }
     const usage = payload?.usage as Record<string, unknown> | undefined;
     const actual = Math.max(0, Math.min(10000000, Number(usage?.prompt_tokens ?? 0) + Number(usage?.completion_tokens ?? 0)));
-    await db.rpc("settle_ai_provider_request", { p_provider: "groq", p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: actual || RESERVED_TOKENS });
+    await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: actual || RESERVED_TOKENS });
 
     const { data: savedReply, error: saveReplyError } = await db.from("job_messages").insert({
       workspace_id: workspaceId, user_id: userId, conversation_id: conversationId,
