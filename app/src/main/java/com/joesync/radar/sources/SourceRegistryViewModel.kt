@@ -164,11 +164,11 @@ private fun JsonObject.toRadarSource(): RadarSource? {
 
 private fun inspectionFailureMessage(error: Exception): String {
     val raw = error.message.orEmpty()
-        .replace(Regex("(?i)Bearer\\s+[^\\s\\"}]+"), "Bearer [redacted]")
+        .replace(Regex("""(?i)Bearer\\s+[^\\s"}]+"""), "Bearer [redacted]")
         .take(1200)
-    val serverMessage = Regex("\\\"error\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
+    val serverMessage = Regex(""""error"\\s*:\\s*"([^"]+)"""")
         .find(raw)?.groupValues?.getOrNull(1)
-    val serverCode = Regex("\\\"code\\\"\\s*:\\s*\\\"([A-Z0-9_]+)\\\"")
+    val serverCode = Regex(""""code"\\s*:\\s*"([A-Z0-9_]+)"""")
         .find(raw)?.groupValues?.getOrNull(1)
     val detail = serverMessage ?: serverCode ?: raw.takeIf { it.isNotBlank() } ?: "Unknown request error"
     return "Live schema inspection failed: $detail. No actor runs were started."
