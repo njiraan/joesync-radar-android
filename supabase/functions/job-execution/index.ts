@@ -72,7 +72,7 @@ async function verifyClerk(token: string): Promise<string> {
   }
   return p.sub;
 }
-function buildInput(actor: Record<string,any>, plan: Record<string,any>, countryOverride?: string) {
+export function buildInput(actor: Record<string,any>, plan: Record<string,any>, countryOverride?: string) {
   const schema = actor.input_schema && typeof actor.input_schema === "object" ? actor.input_schema : {};
   const fields = schema.fields && typeof schema.fields === "object" ? schema.fields : {};
   const mapping = schema.fieldMapping && typeof schema.fieldMapping === "object" ? schema.fieldMapping : {};
@@ -606,7 +606,7 @@ async function collect(db:any,ctx:any,apifyToken:string){
   return {session_id:ctx.session.id,status:sessionStatus,results_found:found||0,run_results:results};
 }
 
-Deno.serve(async(req:Request)=>{
+if (import.meta.main) Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:CORS});
   if(req.method!=="POST")return json({error:"Method not allowed."},405);
   const auth=req.headers.get("Authorization")||"";
