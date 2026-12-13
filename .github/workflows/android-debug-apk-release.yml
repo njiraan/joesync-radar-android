@@ -1,9 +1,6 @@
 name: Android Debug APK Release
 
 on:
-  push:
-    branches:
-      - feature/chat-first-job-assistant
   workflow_dispatch:
 
 permissions:
