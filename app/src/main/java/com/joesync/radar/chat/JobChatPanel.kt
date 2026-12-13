@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalUriHandler
 import java.util.Locale
 
 @Composable
@@ -239,6 +240,28 @@ fun JobChatPanel(
                     }
                 }
             }
+
+            if (state.opportunities.isNotEmpty()) {
+                item {
+                    Text(
+                        "Persisted opportunities",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                items(state.opportunities, key = { it.id }) { opportunity ->
+                    OpportunityCard(opportunity)
+                }
+            } else if (state.executionStarted && (state.resultsFound ?: 0) > 0) {
+                item {
+                    Text(
+                        "The run ledger reports results, but no persisted listing rows were returned for this search session. Refresh after collection completes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
 
         state.status?.let {
@@ -260,6 +283,43 @@ fun JobChatPanel(
     }
 }
 
+@Composable
+private fun OpportunityCard(opportunity: JobOpportunity) {
+    val uriHandler = LocalUriHandler.current
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(opportunity.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(opportunity.company, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                listOfNotNull(opportunity.location, opportunity.countryCode, opportunity.workArrangement)
+                    .distinct().joinToString(" · ").ifBlank { "Location not provided" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                listOfNotNull(opportunity.sourcePlatform, opportunity.employmentType, opportunity.experienceLevel)
+                    .joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            opportunity.salary?.let { Text("Salary: $it", style = MaterialTheme.typography.bodySmall) }
+            Text("Legitimacy: ${opportunity.legitimacyStatus}", style = MaterialTheme.typography.bodySmall)
+            opportunity.legitimacyReasons.take(2).forEach { reason ->
+                Text("• $reason", style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                if (opportunity.candidateMatchScore == null) "Candidate fit: not assessed"
+                else "Candidate fit score: ${opportunity.candidateMatchScore}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text("Qualification: ${opportunity.qualificationStatus}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            opportunity.description?.take(360)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = { runCatching { uriHandler.openUri(opportunity.sourceUrl) } }) {
+                Text("Open original listing")
+            }
+        }
+    }
+}
 @Composable
 private fun ChatHeader(onOpenOverview: () -> Unit, onOpenSources: () -> Unit) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
