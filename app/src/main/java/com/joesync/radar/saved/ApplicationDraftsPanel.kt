@@ -113,21 +113,29 @@ private class ApplicationDraftRepository {
                 limit(1)
             }.decodeList<JsonObject>().firstOrNull()
                 ?: throw IllegalArgumentException("Draft not found in this workspace.")
-            val nextVersion = existing["version"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.plus(1) ?: 2
-            client.from("job_application_drafts").update({
+            val currentVersion = existing["version"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                ?: throw IllegalArgumentException("This draft has an invalid version. Refresh and try again.")
+            val updatedRows = client.from("job_application_drafts").update({
                 set("draft_type", draftType)
                 set("subject", subject.trim())
                 set("body", body.trim())
-                set("version", nextVersion)
+                set("version", currentVersion + 1)
                 set("status", "draft")
                 set("updated_at", Instant.now().toString())
             }) {
+                select()
                 filter {
                     eq("id", draftId)
                     eq("saved_job_id", saved.savedJobId)
                     eq("workspace_id", job.workspaceId)
                     eq("user_id", job.userId)
+                    eq("version", currentVersion)
                 }
+            }.decodeList<JsonObject>()
+            if (updatedRows.isEmpty()) {
+                throw IllegalArgumentException(
+                    "This draft was changed elsewhere. Refresh the drafts and apply your edit again."
+                )
             }
         }
     }
