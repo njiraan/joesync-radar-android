@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
                     onOpenSources = { activePage = "sources" },
                     onBackFromSources = { activePage = "dashboard" },
                     onRefreshSources = sourcesViewModel::load,
+                    onInspectLiveSchemas = sourcesViewModel::inspectLiveSchemas,
                     onUpdateOnboardingForm = onboardingViewModel::updateForm,
                     onSaveOnboarding = onboardingViewModel::save,
                     onRetryOnboarding = onboardingViewModel::load
@@ -183,6 +184,7 @@ internal fun JoeSyncRadarRoot(
     onOpenSources: () -> Unit,
     onBackFromSources: () -> Unit,
     onRefreshSources: () -> Unit,
+    onInspectLiveSchemas: () -> Unit,
     onUpdateOnboardingForm: (WorkspaceOnboardingForm) -> Unit,
     onSaveOnboarding: () -> Unit,
     onRetryOnboarding: () -> Unit
@@ -234,6 +236,7 @@ internal fun JoeSyncRadarRoot(
                 state.signedIn && onboardingState.completed && activePage == "sources" -> SourcesPanel(
                     state = sourcesState,
                     onRefresh = onRefreshSources,
+                    onInspectLiveSchemas = onInspectLiveSchemas,
                     onBack = onBackFromSources
                 )
                 state.signedIn && onboardingState.completed -> DashboardPanel(
