@@ -16,6 +16,7 @@ import com.joesync.radar.saved.SavedJobsUiState
 import com.joesync.radar.dashboard.RadarDashboardUiState
 import com.joesync.radar.onboarding.WorkspaceOnboardingUiState
 import com.joesync.radar.sources.SourceRegistryUiState
+import com.joesync.radar.queries.QueryLibraryUiState
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +51,7 @@ class NavigationAcceptanceTest {
                     chatState = chatState,
                     savedJobsState = SavedJobsUiState(),
                     applicationDraftsState = ApplicationDraftsUiState(),
+                    queryLibraryState = QueryLibraryUiState(),
                     selectedSavedJob = null,
                     activePage = activePage,
                     darkMode = true,
@@ -63,6 +65,13 @@ class NavigationAcceptanceTest {
                     onSignOut = {},
                     onRefreshDashboard = {},
                     onOpenDashboard = { activePage = "dashboard" },
+                    onOpenQueryLibrary = { activePage = "queries" },
+                    onBackFromQueryLibrary = { activePage = "dashboard" },
+                    onRefreshQueryLibrary = {},
+                    onCreateQuery = {},
+                    onAssignQuerySource = { _, _, _ -> },
+                    onSetQueryActive = { _, _ -> },
+                    onDeleteQuery = {},
                     onOpenChat = { activePage = "chat" },
                     onUpdateChatDraft = {},
                     onSendChat = {},
@@ -105,6 +114,11 @@ class NavigationAcceptanceTest {
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithText("Discovery Sources").assertExists()
 
+        composeRule.onNodeWithText("Back to dashboard").performClick()
+        composeRule.onNodeWithText("Your Radar").assertExists()
+
+        composeRule.onNodeWithText("Query Library").performClick()
+        composeRule.onNodeWithText("Query Library").assertExists()
         composeRule.onNodeWithText("Back to dashboard").performClick()
         composeRule.onNodeWithText("Your Radar").assertExists()
 
