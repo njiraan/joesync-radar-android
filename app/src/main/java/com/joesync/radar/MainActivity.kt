@@ -341,6 +341,7 @@ internal fun JoeSyncRadarRoot(
                     onSignOut = onSignOut,
                     onOpenChat = onOpenChat,
                     onOpenSources = onOpenSources,
+                    onOpenQueries = onOpenQueryLibrary
                 )
                 state.signedIn -> WorkspaceOnboardingPanel(
                     state = onboardingState,
