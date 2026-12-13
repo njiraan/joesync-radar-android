@@ -207,8 +207,9 @@ async function getApifyToken(db:any):Promise<{token:string,envName:string}> {
   const token = credential?.is_enabled ? (Deno.env.get(envName) || "") : "";
   return {token:token.length>20 ? token : "",envName};
 }
-async function validateSources(db:any,ctx:any,apifyToken:string,envName:string) {
-  const plan = ctx.session.search_plan && typeof ctx.session.search_plan === "object" ? ctx.session.search_plan : {};
+async function validateSources(db:any,ctx:any,apifyToken:string,envName:string, options:{persist?:boolean;planOverride?:Record<string,any>} = {}) {
+  const sessionPlan = ctx.session?.search_plan;
+  const plan = options.planOverride ?? (sessionPlan && typeof sessionPlan === "object" ? sessionPlan : {});
   const keywords = arr(plan.keywords,12);
   const categories = arr(plan.job_categories,8);
   const countries = arr(plan.countries,12).map((c:string)=>countryCode(c)||c.toUpperCase());
@@ -284,15 +285,17 @@ async function validateSources(db:any,ctx:any,apifyToken:string,envName:string) 
   const ready = validated.filter((x:any)=>x.readiness==="ready_for_explicit_approval").length;
   const approvalPreview = {run_count:validated.filter((x:any)=>x.readiness==="ready_for_explicit_approval").reduce((n:number,x:any)=>n+num(x.planned_run_count,1),0),total_cap_usd:round4(validated.filter((x:any)=>x.readiness==="ready_for_explicit_approval").reduce((n:number,x:any)=>n+num(x.approval_cost_if_selected_usd),0)),currency:"USD"};
   const summary = {
-    prepared_at:new Date().toISOString(),mode:"live_schema_validated",search_session_id:ctx.session.id,approval_preview:approvalPreview,
+    prepared_at:new Date().toISOString(),mode:options.persist===false?"registry_inspection":"live_schema_validated",search_session_id:ctx.session?.id??null,approval_preview:approvalPreview,
     requested_keywords:keywords,requested_categories:categories,requested_countries:countries,
     source_count:validated.length,sources_ready_for_approval:ready,sources_blocked:validated.length-ready,
     apify_credential_configured:Boolean(apifyToken),apify_credential_source:envName,
     paid_execution_started:false,paid_execution_allowed:false,sources:validated,
   };
-  const {error:updateError}=await db.from("job_search_sessions").update({source_summary:summary})
-    .eq("id",ctx.session.id).eq("workspace_id",ctx.workspaceId).eq("user_id",ctx.userId);
-  if(updateError) throw new Error("SOURCE_VALIDATION_SAVE_FAILED");
+  if(options.persist!==false){
+    const {error:updateError}=await db.from("job_search_sessions").update({source_summary:summary})
+      .eq("id",ctx.session.id).eq("workspace_id",ctx.workspaceId).eq("user_id",ctx.userId);
+    if(updateError) throw new Error("SOURCE_VALIDATION_SAVE_FAILED");
+  }
   return summary;
 }
 function maxItemsFromInput(actor:any,input:any):number {
@@ -615,10 +618,22 @@ Deno.serve(async(req:Request)=>{
     const body=await req.json().catch(()=>null) as Record<string,unknown>|null;
     if(!body||typeof body!=="object")return json({error:"A JSON request body is required."},400);
     const mode=str(body.mode,30);
+    const credential=await getApifyToken(db);
+    if(mode==="inspect_registry"){
+      const {data:appUser,error:userError}=await db.from("app_users").select("id").eq("clerk_user_id",clerkUserId).maybeSingle();
+      if(userError||!appUser?.id)return json({error:"JoeSync account not found.",code:"ACCOUNT_NOT_FOUND"},403);
+      const {data:admin,error:adminError}=await db.from("platform_admins").select("user_id").eq("user_id",appUser.id).maybeSingle();
+      if(adminError||!admin)return json({error:"Platform administrator access is required for registry inspection.",code:"PLATFORM_ADMIN_REQUIRED"},403);
+      const {data:member,error:memberError}=await db.from("workspace_members").select("workspace_id").eq("user_id",appUser.id).maybeSingle();
+      if(memberError||!member?.workspace_id)return json({error:"Private workspace not found.",code:"WORKSPACE_NOT_FOUND"},403);
+      const plan={keywords:["virtual assistant","data entry","customer support"],job_categories:["Virtual Assistant","Data Entry","Customer Support"],countries:["US","GB","DE","FR","NL"],work_arrangements:["remote"],employment_types:["full-time","part-time","contract"]};
+      const ctx={userId:appUser.id as string,workspaceId:member.workspace_id as string,session:{id:null,search_plan:plan}};
+      const summary=await validateSources(db,ctx,credential.token,credential.envName,{persist:false,planOverride:plan});
+      return json({success:true,status:"registry_inspected",...summary,paid_execution_started:false,paid_execution_allowed:false});
+    }
     const sessionId=str(body.search_session_id,80);
     if(!/^[0-9a-f-]{36}$/i.test(sessionId))return json({error:"A valid search_session_id is required.",code:"SEARCH_SESSION_REQUIRED"},400);
     const ctx=await getContext(db,clerkUserId,sessionId);
-    const credential=await getApifyToken(db);
     if(mode==="validate"){
       const summary=await validateSources(db,ctx,credential.token,credential.envName);
       return json({success:true,status:"validated",search_session_id:sessionId,source_count:summary.source_count,sources_ready_for_approval:summary.sources_ready_for_approval,sources_blocked:summary.sources_blocked,approval_preview:summary.approval_preview,paid_execution_started:false,sources:summary.sources});
