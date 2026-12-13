@@ -5,14 +5,18 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.time.Instant
 
 /**
- * Reads persisted opportunities for one search session.
+ * Reads and manages persisted opportunities for the active Clerk-authenticated user.
  *
- * The active Clerk session is supplied by SupabaseClientProvider; row ownership
- * is enforced by the existing Supabase RLS policies, not by client-supplied IDs.
+ * Workspace/user identifiers are taken from the listing returned by Supabase, while
+ * RLS remains the authority for every read and write. No service-role credentials
+ * or privileged server calls are used by this repository.
  */
 class JobOpportunityRepository {
     suspend fun loadForSearchSession(searchSessionId: String): List<JobOpportunity> {
@@ -28,10 +32,97 @@ class JobOpportunityRepository {
             .decodeList<JsonObject>()
             .mapNotNull(JsonObject::toJobOpportunityOrNull)
     }
+
+    suspend fun save(opportunity: JobOpportunity) {
+        requireListingOwnership(opportunity)
+        val client = SupabaseClientProvider.client
+
+        val existing = client.from("saved_jobs").select {
+            filter {
+                eq("workspace_id", opportunity.workspaceId)
+                eq("user_id", opportunity.userId)
+                eq("job_listing_id", opportunity.id)
+            }
+            limit(1)
+        }.decodeList<JsonObject>().firstOrNull()
+
+        if (existing != null) return
+
+        client.from("saved_jobs").insert(buildJsonObject {
+            put("workspace_id", opportunity.workspaceId)
+            put("user_id", opportunity.userId)
+            put("job_listing_id", opportunity.id)
+            put("stage", "saved")
+            put("last_activity_at", Instant.now().toString())
+        })
+
+        client.from("job_feedback_events").insert(buildJsonObject {
+            put("workspace_id", opportunity.workspaceId)
+            put("user_id", opportunity.userId)
+            put("job_listing_id", opportunity.id)
+            put("event_type", "saved")
+            put("reason_code", "")
+            put("feedback_text", "")
+            put("feedback_metadata", buildJsonObject { put("source", "android_saved_jobs") })
+            put("preference_signal", 0)
+        })
+    }
+
+    suspend fun reject(opportunity: JobOpportunity, reason: String = "") {
+        requireListingOwnership(opportunity)
+        SupabaseClientProvider.client.from("job_feedback_events").insert(buildJsonObject {
+            put("workspace_id", opportunity.workspaceId)
+            put("user_id", opportunity.userId)
+            put("job_listing_id", opportunity.id)
+            put("event_type", "rejected")
+            put("reason_code", "user_rejected")
+            put("feedback_text", reason.trim().take(1000))
+            put("feedback_metadata", buildJsonObject { put("source", "android_opportunity_feed") })
+            put("preference_signal", -1)
+        })
+    }
+
+    suspend fun updateStage(savedJobId: String, workspaceId: String, userId: String, stage: String) {
+        require(savedJobId.isNotBlank()) { "A saved job is required." }
+        require(workspaceId.isNotBlank() && userId.isNotBlank()) { "Saved-job ownership is required." }
+        require(isValidSavedJobStage(stage)) { "Unsupported application stage." }
+
+        val now = Instant.now().toString()
+        val client = SupabaseClientProvider.client
+        client.from("saved_jobs").update({
+            set("stage", stage)
+            set("last_activity_at", now)
+            set("updated_at", now)
+            if (stage == "applied") set("applied_at", now)
+            if (stage == "rejected" || stage == "closed") set("closed_at", now)
+        }) {
+            filter {
+                eq("id", savedJobId)
+                eq("workspace_id", workspaceId)
+                eq("user_id", userId)
+            }
+        }
+    }
+
+    private fun requireListingOwnership(opportunity: JobOpportunity) {
+        require(opportunity.id.isNotBlank()) { "A persisted opportunity is required." }
+        require(opportunity.workspaceId.isNotBlank() && opportunity.userId.isNotBlank()) {
+            "The opportunity is missing its workspace ownership."
+        }
+    }
 }
+
+internal val SAVED_JOB_STAGES = setOf(
+    "saved", "ready_to_apply", "applied", "contacted", "response_received",
+    "interview", "offer", "hired", "rejected", "closed"
+)
+
+internal fun isValidSavedJobStage(stage: String): Boolean = stage in SAVED_JOB_STAGES
 
 data class JobOpportunity(
     val id: String,
+    val workspaceId: String,
+    val userId: String,
     val title: String,
     val company: String,
     val sourcePlatform: String,
@@ -52,6 +143,8 @@ data class JobOpportunity(
 
 internal fun JsonObject.toJobOpportunityOrNull(): JobOpportunity? {
     val id = stringValue("id")?.takeIf(String::isNotBlank) ?: return null
+    val workspaceId = stringValue("workspace_id")?.takeIf(String::isNotBlank) ?: return null
+    val userId = stringValue("user_id")?.takeIf(String::isNotBlank) ?: return null
     val title = stringValue("title")?.takeIf(String::isNotBlank) ?: return null
     val company = stringValue("company_name")?.takeIf(String::isNotBlank) ?: return null
     val sourceUrl = stringValue("source_url")?.takeIf(String::isNotBlank) ?: return null
@@ -67,6 +160,8 @@ internal fun JsonObject.toJobOpportunityOrNull(): JobOpportunity? {
 
     return JobOpportunity(
         id = id,
+        workspaceId = workspaceId,
+        userId = userId,
         title = title,
         company = company,
         sourcePlatform = stringValue("source_platform") ?: "Unknown source",
