@@ -87,8 +87,21 @@ class JobOpportunityRepository {
         require(workspaceId.isNotBlank() && userId.isNotBlank()) { "Saved-job ownership is required." }
         require(isValidSavedJobStage(stage)) { "Unsupported application stage." }
 
-        val now = Instant.now().toString()
         val client = SupabaseClientProvider.client
+        val ownershipFilter: io.github.jan.supabase.postgrest.query.FilterOperator.() -> Unit = {}
+        val savedRow = client.from("saved_jobs").select {
+            filter {
+                eq("id", savedJobId)
+                eq("workspace_id", workspaceId)
+                eq("user_id", userId)
+            }
+            limit(1)
+        }.decodeList<JsonObject>().firstOrNull()
+            ?: throw IllegalArgumentException("Saved opportunity not found in this workspace.")
+
+        val listingId = savedRow["job_listing_id"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("Saved opportunity is missing its listing reference.")
+        val now = Instant.now().toString()
         client.from("saved_jobs").update({
             set("stage", stage)
             set("last_activity_at", now)
@@ -101,6 +114,26 @@ class JobOpportunityRepository {
                 eq("workspace_id", workspaceId)
                 eq("user_id", userId)
             }
+        }
+
+        val eventType = stage.takeIf {
+            it in setOf("saved", "applied", "contacted", "response_received", "interview", "offer", "hired", "rejected")
+        }
+        if (eventType != null) {
+            client.from("job_feedback_events").insert(buildJsonObject {
+                put("workspace_id", workspaceId)
+                put("user_id", userId)
+                put("saved_job_id", savedJobId)
+                put("job_listing_id", listingId)
+                put("event_type", eventType)
+                put("reason_code", "")
+                put("feedback_text", "")
+                put("feedback_metadata", buildJsonObject {
+                    put("source", "android_application_pipeline")
+                    put("stage", stage)
+                })
+                put("preference_signal", if (stage == "rejected") -1 else 0)
+            })
         }
     }
 
