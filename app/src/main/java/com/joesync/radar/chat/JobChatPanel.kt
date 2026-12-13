@@ -55,6 +55,7 @@ fun JobChatPanel(
     onSaveOpportunity: (JobOpportunity) -> Unit,
     onRejectOpportunity: (JobOpportunity) -> Unit,
     onUpdateOpportunityStage: (JobOpportunity, String) -> Unit,
+    onOpenSavedJobs: () -> Unit,
     onOpenOverview: () -> Unit,
     onOpenSources: () -> Unit
 ) {
@@ -89,7 +90,7 @@ fun JobChatPanel(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ChatHeader(onOpenOverview = onOpenOverview, onOpenSources = onOpenSources)
+        ChatHeader(onOpenOverview = onOpenOverview, onOpenSources = onOpenSources, onOpenSavedJobs = onOpenSavedJobs)
         IntroCard()
 
         LazyColumn(
@@ -343,7 +344,7 @@ private fun OpportunityCard(
     }
 }
 @Composable
-private fun ChatHeader(onOpenOverview: () -> Unit, onOpenSources: () -> Unit) {
+private fun ChatHeader(onOpenOverview: () -> Unit, onOpenSources: () -> Unit, onOpenSavedJobs: () -> Unit) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -373,9 +374,8 @@ private fun ChatHeader(onOpenOverview: () -> Unit, onOpenSources: () -> Unit) {
                     onClick = { menuExpanded = false; onOpenSources() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Saved Jobs · Coming soon") },
-                    onClick = {},
-                    enabled = false
+                    text = { Text("Saved Jobs") },
+                    onClick = { menuExpanded = false; onOpenSavedJobs() }
                 )
                 DropdownMenuItem(
                     text = { Text("Applications · Coming soon") },
