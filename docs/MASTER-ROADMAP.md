@@ -28,7 +28,7 @@ This is an installable Android app, not a hosted web app or a job board. Kotlin 
 
 **Scope**
 - Chat-first Compose experience and supporting navigation.
-- Workspace onboarding, source registry and query-library supporting screens.
+- Workspace onboarding, discovery-source registry and supporting workspace navigation.
 - Loading, empty, error and retry states.
 - Lint, unit tests, emulator UI tests and debug APK artifact.
 
@@ -37,6 +37,7 @@ This is an installable Android app, not a hosted web app or a job board. Kotlin 
 - Emulator UI tests pass and required preview screenshots are uploaded.
 - Debug APK artifact exists and installs.
 - Chat is the default signed-in experience; supporting screens remain secondary.
+- Search intent is generated from conversation; no manual Query Library is required.
 - App navigation and state behave correctly across configuration changes and returning to the app.
 
 ## Phase 3 — Authenticated backend integration
