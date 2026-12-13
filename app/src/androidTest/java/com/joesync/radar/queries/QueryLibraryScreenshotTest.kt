@@ -39,7 +39,10 @@ class QueryLibraryScreenshotTest {
                     maxResults = 25,
                     priority = "high",
                     isActive = false,
-                    approvalStatus = "pending"
+                    approvalStatus = "pending",
+                    actorId = "",
+                    apifyActorId = "",
+                    targetCountries = emptyList()
                 )
             ),
             countries = listOf(
@@ -55,7 +58,8 @@ class QueryLibraryScreenshotTest {
                     name = "LinkedIn Jobs",
                     platform = "LinkedIn",
                     purpose = "Public job opportunity discovery",
-                    countries = listOf("US", "GB", "DE", "FR", "NL")
+                    countries = listOf("US", "GB", "DE", "FR", "NL"),
+                    testStatus = "Not Tested"
                 )
             )
         )
@@ -73,6 +77,7 @@ class QueryLibraryScreenshotTest {
                         onRefresh = {},
                         onBack = {},
                         onCreate = {},
+                        onAssignSource = { _, _, _ -> },
                         onSetActive = { _, _ -> },
                         onDelete = {}
                     )
