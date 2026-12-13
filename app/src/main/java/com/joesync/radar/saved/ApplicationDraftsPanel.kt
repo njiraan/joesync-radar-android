@@ -133,7 +133,7 @@ private class ApplicationDraftRepository {
     }
 }
 
-private fun JsonObject.toApplicationDraftOrNull(): ApplicationDraft? {
+internal fun JsonObject.toApplicationDraftOrNull(): ApplicationDraft? {
     fun value(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
     val id = value("id")?.takeIf(String::isNotBlank) ?: return null
     val type = value("draft_type")?.takeIf { it in APPLICATION_DRAFT_TYPES } ?: return null
