@@ -493,12 +493,15 @@ function numeric(v:any):number|null {
   }
   return null;
 }
-function arrangement(item:any):string {
-  const raw=String(pick(item,["workArrangement","workType","workplaceType","remoteType","locationType","remoteWorkType"])??"").toLowerCase();
-  if(item?.isRemote===true||item?.remote===true||raw.includes("remote"))return "remote";
+export function arrangement(item:any):string {
+  const raw=String(pick(item,["workArrangement","workType","workplaceType","remoteType","locationType","remoteWorkType","location"])??"").toLowerCase();
   if(raw.includes("hybrid"))return "hybrid";
   if(raw.includes("onsite")||raw.includes("on-site")||raw.includes("office"))return "onsite";
+  if(item?.isRemote===true||item?.remote===true||raw.includes("remote"))return "remote";
   return "unknown";
+}
+export function isRemoteListing(item:any):boolean {
+  return arrangement(item)==="remote";
 }
 function employment(item:any):string {
   const raw=String(pick(item,["employmentType","jobType","contractType","type"])??"").toLowerCase();
@@ -509,6 +512,8 @@ function employment(item:any):string {
   return "unknown";
 }
 async function normalizeJob(item:any,ctx:any,sessionId:string,actor:any):Promise<any|null>{
+  // Discovery is remote-only: do not save hybrid, on-site, or ambiguous listings.
+  if(!isRemoteListing(item)) return null;
   const title=str(pick(item,["title","jobTitle","position","headline","role","name"]),300);
   const url=httpUrl(pick(item,["url","jobUrl","job_url","link","jobLink","applyUrl","applicationUrl","sourceUrl","jobPostingUrl"]));
   if(!title||!url)return null;
