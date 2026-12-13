@@ -244,7 +244,7 @@ fun QueryLibraryPanel(
 
         state.queries.forEach { query ->
             var assignmentCountry by rememberSaveable(query.id) {
-                mutableStateOf(query.countryCode.ifBlank { state.countries.firstOrNull()?.code.orEmpty() })
+                mutableStateOf(query.countryCode.ifBlank { state.countries.firstOrNull { it.code == "US" }?.code ?: state.countries.firstOrNull()?.code.orEmpty() })
             }
             var assignmentActor by rememberSaveable(query.id) {
                 mutableStateOf(query.apifyActorId)
