@@ -35,7 +35,8 @@ fun SavedJobsPanel(
     state: SavedJobsUiState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onUpdateStage: (SavedJobOpportunity, String) -> Unit
+    onUpdateStage: (SavedJobOpportunity, String) -> Unit,
+    onManageDrafts: (SavedJobOpportunity) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(18.dp),
@@ -71,7 +72,8 @@ fun SavedJobsPanel(
                     SavedJobCard(
                         saved = saved,
                         busy = saved.savedJobId in state.busySavedJobIds,
-                        onStageChange = { onUpdateStage(saved, it) }
+                        onStageChange = { onUpdateStage(saved, it) },
+                        onManageDrafts = { onManageDrafts(saved) }
                     )
                 }
             }
@@ -83,7 +85,8 @@ fun SavedJobsPanel(
 private fun SavedJobCard(
     saved: SavedJobOpportunity,
     busy: Boolean,
-    onStageChange: (String) -> Unit
+    onStageChange: (String) -> Unit,
+    onManageDrafts: () -> Unit
 ) {
     val opportunity = saved.opportunity
     val uriHandler = LocalUriHandler.current
@@ -110,6 +113,7 @@ private fun SavedJobCard(
             TextButton(onClick = { runCatching { uriHandler.openUri(opportunity.sourceUrl) } }) {
                 Text("Open original listing")
             }
+            OutlinedButton(onClick = onManageDrafts) { Text("Manage application drafts") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { expanded = true }, enabled = !busy) {
                     Text(if (busy) "Updating…" else "Update stage")
