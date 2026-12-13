@@ -303,8 +303,7 @@ internal fun JoeSyncRadarRoot(
                     onUpdateOpportunityStage = onUpdateOpportunityStage,
                     onOpenSavedJobs = onOpenSavedJobs,
                     onOpenOverview = onOpenDashboard,
-                    onOpenSources = onOpenSources,
-                    onOpenQueries = onOpenQueryLibrary
+                    onOpenSources = onOpenSources
                 )
                 state.signedIn && onboardingState.completed && activePage == "saved" -> SavedJobsPanel(
                     state = savedJobsState,
