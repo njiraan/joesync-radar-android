@@ -33,7 +33,7 @@ class JobOpportunityRepository {
             .mapNotNull(JsonObject::toJobOpportunityOrNull)
     }
 
-    suspend fun save(opportunity: JobOpportunity) {
+    suspend fun save(opportunity: JobOpportunity): String {
         requireListingOwnership(opportunity)
         val client = SupabaseClientProvider.client
 
@@ -46,7 +46,8 @@ class JobOpportunityRepository {
             limit(1)
         }.decodeList<JsonObject>().firstOrNull()
 
-        if (existing != null) return
+        if (existing != null) return existing["id"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("Saved opportunity is missing its identifier.")
 
         client.from("saved_jobs").insert(buildJsonObject {
             put("workspace_id", opportunity.workspaceId)
@@ -55,6 +56,16 @@ class JobOpportunityRepository {
             put("stage", "saved")
             put("last_activity_at", Instant.now().toString())
         })
+
+        val savedId = client.from("saved_jobs").select {
+            filter {
+                eq("workspace_id", opportunity.workspaceId)
+                eq("user_id", opportunity.userId)
+                eq("job_listing_id", opportunity.id)
+            }
+            limit(1)
+        }.decodeList<JsonObject>().firstOrNull()?.get("id")?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("Saved opportunity could not be reloaded.")
 
         client.from("job_feedback_events").insert(buildJsonObject {
             put("workspace_id", opportunity.workspaceId)
@@ -66,6 +77,7 @@ class JobOpportunityRepository {
             put("feedback_metadata", buildJsonObject { put("source", "android_saved_jobs") })
             put("preference_signal", 0)
         })
+        return savedId
     }
 
     suspend fun reject(opportunity: JobOpportunity, reason: String = "") {
