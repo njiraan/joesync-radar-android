@@ -66,6 +66,8 @@ data class JobChatUiState(
     val executionStarted: Boolean = false,
     val runStatusSummary: String? = null,
     val resultsFound: Int? = null,
+    val opportunities: List<JobOpportunity> = emptyList(),
+    val isLoadingOpportunities: Boolean = false,
     val searchStatus: String? = null,
     val assistantIntent: String? = null,
     val error: String? = null,
@@ -82,6 +84,7 @@ class JobChatViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(JobChatUiState())
     val uiState = _uiState.asStateFlow()
     private val conversationRepository = JobConversationRepository()
+    private val opportunityRepository = JobOpportunityRepository()
     private var historyLoadAttempted = false
     private var historyLoadJob: Job? = null
     private var sessionGeneration = 0L
@@ -409,6 +412,12 @@ class JobChatViewModel : ViewModel() {
                 if (generation != sessionGeneration) return@launch
                 val found = response.int("results_found") ?: 0
                 val status = response.string("status") ?: "unknown"
+                val opportunityRead = runCatching {
+                    withContext(Dispatchers.IO) {
+                        opportunityRepository.loadForSearchSession(sessionId)
+                    }
+                }
+                val opportunities = opportunityRead.getOrDefault(emptyList())
                 val runs = response.array("run_results")
                 val summary = runs.joinToString(" • ") { item ->
                     val row = item as? JsonObject
@@ -420,9 +429,14 @@ class JobChatViewModel : ViewModel() {
                 _uiState.value = _uiState.value.copy(
                     isCollecting = false,
                     resultsFound = found,
+                    opportunities = opportunities,
+                    isLoadingOpportunities = false,
                     searchStatus = status,
                     runStatusSummary = summary,
-                    status = "Collection check complete: $found job listings found. Search status: $status."
+                    status = "Collection check complete: $found job listings reported by the run ledger; ${opportunities.size} persisted opportunities loaded. Search status: $status.",
+                    error = opportunityRead.exceptionOrNull()?.let {
+                        "Run status refreshed, but persisted job listings could not be loaded. Check the authenticated session and listing read permissions."
+                    }
                 )
             } catch (error: CancellationException) {
                 throw error
