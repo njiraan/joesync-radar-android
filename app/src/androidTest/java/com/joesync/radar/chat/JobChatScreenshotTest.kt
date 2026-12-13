@@ -62,7 +62,8 @@ class JobChatScreenshotTest {
                         onApproveSources = {},
                         onExecuteApproved = {},
                         onCollectResults = {},
-                        onOpenOverview = {}
+                        onOpenOverview = {},
+                        onOpenSources = {}
                     )
                 }
             }
