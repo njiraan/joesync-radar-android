@@ -9,6 +9,11 @@ const RESERVED_TOKENS = 5000;
 function json(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
+
+function failure(stage: string, code: string, status: number, body: Record<string, unknown>): Response {
+  console.warn("job-assistant blocked", JSON.stringify({ stage, code, status }));
+  return json(body, status);
+}
 function b64url(value: string): Uint8Array<ArrayBuffer> {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
@@ -92,9 +97,9 @@ Deno.serve(async (req: Request) => {
 
     stage = "load_account";
     const { data: appUser, error: userError } = await db.from("app_users").select("id").eq("clerk_user_id", clerkUserId).maybeSingle();
-    if (userError || !appUser?.id) return json({ error: "JoeSync account not found.", code: "ACCOUNT_NOT_FOUND" }, 403);
+    if (userError || !appUser?.id) return failure(stage, "ACCOUNT_NOT_FOUND", 403, { error: "JoeSync account not found.", code: "ACCOUNT_NOT_FOUND" });
     const { data: member, error: memberError } = await db.from("workspace_members").select("workspace_id").eq("user_id", appUser.id).maybeSingle();
-    if (memberError || !member?.workspace_id) return json({ error: "Private workspace not found.", code: "WORKSPACE_NOT_FOUND" }, 403);
+    if (memberError || !member?.workspace_id) return failure(stage, "WORKSPACE_NOT_FOUND", 403, { error: "Private workspace not found.", code: "WORKSPACE_NOT_FOUND" });
     const workspaceId = member.workspace_id as string;
     const userId = appUser.id as string;
 
@@ -102,16 +107,16 @@ Deno.serve(async (req: Request) => {
     let conversationId = text(body.conversation_id, 80);
     if (conversationId) {
       const { data: conversation } = await db.from("job_conversations").select("id").eq("id", conversationId).eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle();
-      if (!conversation) return json({ error: "Conversation not found.", code: "CONVERSATION_NOT_FOUND" }, 404);
+      if (!conversation) return failure(stage, "CONVERSATION_NOT_FOUND", 404, { error: "Conversation not found.", code: "CONVERSATION_NOT_FOUND" });
     } else {
       const title = message.slice(0, 68) || "New job search";
       const { data: created, error } = await db.from("job_conversations").insert({ workspace_id: workspaceId, user_id: userId, title }).select("id").single();
-      if (error || !created) return json({ error: "Unable to start conversation.", code: "CONVERSATION_CREATE_FAILED" }, 503);
+      if (error || !created) return failure(stage, "CONVERSATION_CREATE_FAILED", 503, { error: "Unable to start conversation.", code: "CONVERSATION_CREATE_FAILED" });
       conversationId = created.id;
     }
     stage = "save_user_message";
     const { error: messageError } = await db.from("job_messages").insert({ workspace_id: workspaceId, user_id: userId, conversation_id: conversationId, role: "user", content: message, message_type: "text" });
-    if (messageError) return json({ error: "Unable to save message.", code: "MESSAGE_SAVE_FAILED" }, 503);
+    if (messageError) return failure(stage, "MESSAGE_SAVE_FAILED", 503, { error: "Unable to save message.", code: "MESSAGE_SAVE_FAILED" });
 
     // Keep the conversation ordered even if AI generation fails after the user message is saved.
     const messageTimestamp = new Date().toISOString();
@@ -120,7 +125,7 @@ Deno.serve(async (req: Request) => {
       updated_at: messageTimestamp,
     }).eq("id", conversationId).eq("workspace_id", workspaceId).eq("user_id", userId);
     if (touchConversationError) {
-      return json({ error: "Unable to update conversation activity.", code: "CONVERSATION_ACTIVITY_UPDATE_FAILED" }, 503);
+      return failure(stage, "CONVERSATION_ACTIVITY_UPDATE_FAILED", 503, { error: "Unable to update conversation activity.", code: "CONVERSATION_ACTIVITY_UPDATE_FAILED" });
     }
 
     stage = "load_profiles_and_provider";
@@ -143,14 +148,14 @@ Deno.serve(async (req: Request) => {
 
     const caps = [provider.daily_request_cap, provider.daily_token_cap, provider.requests_per_minute_cap, provider.input_tokens_per_minute_cap].map(Number);
     if (!caps.every((n) => Number.isSafeInteger(n) && n > 0) || RESERVED_TOKENS > caps[1] || RESERVED_TOKENS > caps[3]) {
-      return json({ error: "AI usage limits are not configured safely.", code: "AI_PROVIDER_LIMITS_INVALID" }, 503);
+      return failure(stage, "AI_PROVIDER_LIMITS_INVALID", 503, { error: "AI usage limits are not configured safely.", code: "AI_PROVIDER_LIMITS_INVALID" });
     }
     stage = "reserve_provider_quota";
     const { data: reserved, error: reserveError } = await db.rpc("reserve_ai_provider_request", {
       p_provider: provider.provider_id, p_daily_request_cap: caps[0], p_daily_token_cap: caps[1],
       p_minute_request_cap: caps[2], p_minute_token_cap: caps[3], p_reserved_tokens: RESERVED_TOKENS,
     });
-    if (reserveError || reserved !== true) return json({ error: "AI provider quota reached. Try again later.", code: "AI_PROVIDER_QUOTA_EXHAUSTED" }, 429);
+    if (reserveError || reserved !== true) return failure(stage, "AI_PROVIDER_QUOTA_EXHAUSTED", 429, { error: "AI provider quota reached. Try again later.", code: "AI_PROVIDER_QUOTA_EXHAUSTED" });
 
     stage = "load_chat_history";
     const { data: history, error: historyError } = await db.from("job_messages").select("role,content")
@@ -158,7 +163,7 @@ Deno.serve(async (req: Request) => {
       .order("created_at", { ascending: false }).limit(8);
     if (historyError) {
       await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
-      return json({ error: "Unable to load chat history.", code: "HISTORY_LOAD_FAILED" }, 503);
+      return failure(stage, "HISTORY_LOAD_FAILED", 503, { error: "Unable to load chat history.", code: "HISTORY_LOAD_FAILED" });
     }
     const profile = {
       candidate: candidateResult.data ?? {},
@@ -192,7 +197,7 @@ Deno.serve(async (req: Request) => {
     const baseUrl = providerBaseUrls[provider.provider_id];
     if (!baseUrl) {
       await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
-      return json({ error: "Configured AI provider is not supported.", code: "AI_PROVIDER_UNSUPPORTED" }, 503);
+      return failure(stage, "AI_PROVIDER_UNSUPPORTED", 503, { error: "Configured AI provider is not supported.", code: "AI_PROVIDER_UNSUPPORTED" });
     }
     stage = "call_ai_provider";
     let upstream: Response;
@@ -205,12 +210,12 @@ Deno.serve(async (req: Request) => {
       });
     } catch {
       await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
-      return json({ error: "AI provider could not be reached. Your message is saved; please retry.", code: "AI_PROVIDER_NETWORK_ERROR", conversation_id: conversationId }, 502);
+      return failure(stage, "AI_PROVIDER_NETWORK_ERROR", 502, { error: "AI provider could not be reached. Your message is saved; please retry.", code: "AI_PROVIDER_NETWORK_ERROR", conversation_id: conversationId });
     }
     if (!upstream.ok) {
       await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
       const status = upstream.status === 429 ? 429 : upstream.status === 401 || upstream.status === 403 ? 503 : 502;
-      return json({ error: "AI provider request failed.", code: status === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_UPSTREAM_ERROR", conversation_id: conversationId }, status);
+      return failure(stage, status === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_UPSTREAM_ERROR", status, { error: "AI provider request failed.", code: status === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_UPSTREAM_ERROR", conversation_id: conversationId });
     }
     const payload = await upstream.json().catch(() => null) as Record<string, unknown> | null;
     const choices = Array.isArray(payload?.choices) ? payload!.choices as Array<Record<string, unknown>> : [];
@@ -218,7 +223,7 @@ Deno.serve(async (req: Request) => {
     const raw = typeof responseMessage?.content === "string" ? responseMessage.content : "";
     if (!raw.trim()) {
       await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
-      return json({ error: "AI provider returned an empty response.", code: "AI_PROVIDER_EMPTY_RESPONSE" }, 502);
+      return failure(stage, "AI_PROVIDER_EMPTY_RESPONSE", 502, { error: "AI provider returned an empty response.", code: "AI_PROVIDER_EMPTY_RESPONSE" });
     }
     const reply = parseReply(raw);
     let searchSessionId: string | null = null;
@@ -246,7 +251,7 @@ Deno.serve(async (req: Request) => {
       message_type: reply.intent === "job_search" ? "search_status" : "text",
       metadata: { intent: reply.intent, search_plan: reply.search_plan, missing_information: reply.missing_information, search_session_id: searchSessionId, provider: "groq", model: provider.model },
     }).select("id,created_at").single();
-    if (saveReplyError || !savedReply) return json({ error: "Assistant reply could not be saved.", code: "ASSISTANT_MESSAGE_SAVE_FAILED", conversation_id: conversationId }, 503);
+    if (saveReplyError || !savedReply) return failure(stage, "ASSISTANT_MESSAGE_SAVE_FAILED", 503, { error: "Assistant reply could not be saved.", code: "ASSISTANT_MESSAGE_SAVE_FAILED", conversation_id: conversationId });
     await db.from("job_conversations").update({ last_message_at: savedReply.created_at, updated_at: new Date().toISOString() })
       .eq("id", conversationId).eq("workspace_id", workspaceId).eq("user_id", userId);
 
