@@ -160,20 +160,34 @@ class ApplicationDraftsViewModel : ViewModel() {
     private val repository = ApplicationDraftRepository()
     private val _uiState = MutableStateFlow(ApplicationDraftsUiState())
     val uiState = _uiState.asStateFlow()
+    private var activeSavedJobId: String? = null
+    private var loadGeneration = 0
 
     fun load(saved: SavedJobOpportunity) {
+        val requestedJobId = saved.savedJobId
+        val requestGeneration = ++loadGeneration
+        val switchedJob = activeSavedJobId != requestedJobId
+        activeSavedJobId = requestedJobId
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            _uiState.value = _uiState.value.copy(
+                drafts = if (switchedJob) emptyList() else _uiState.value.drafts,
+                isLoading = true,
+                error = null
+            )
             try {
                 val drafts = withContext(Dispatchers.IO) { repository.load(saved) }
-                _uiState.value = _uiState.value.copy(drafts = drafts, isLoading = false)
+                if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
+                    _uiState.value = _uiState.value.copy(drafts = drafts, isLoading = false)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    error = "Application drafts could not be loaded. Check your connection and retry."
-                )
+                if (activeSavedJobId == requestedJobId && loadGeneration == requestGeneration) {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = "Application drafts could not be loaded. Check your connection and retry."
+                    )
+                }
             }
         }
     }
