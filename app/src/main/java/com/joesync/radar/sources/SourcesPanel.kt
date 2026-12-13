@@ -47,7 +47,7 @@ fun SourcesPanel(
         }
 
         Text(
-            text = "${state.sources.count { it.enabled }} enabled · ${state.sources.count { it.testStatus.equals("passed", true) }} execution-tested · ${state.sources.size} registered",
+            text = "${state.sources.count { it.enabled }} enabled · ${state.sources.count { it.configurationStatus.equals("Valid", true) }} config-validated · ${state.sources.count { it.testStatus.equals("passed", true) }} execution-tested · ${state.sources.size} registered",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary
         )
