@@ -121,7 +121,7 @@ fun QueryLibraryPanel(
                         .filter { isJobQuery(category) && countryCode in it.countries }
                         .forEach { source ->
                         DropdownMenuItem(
-                            text = { Text("${source.name} · ${source.platform}") },
+                            text = { Text("${source.name} · ${source.platform} · ${source.testStatus}") },
                             onClick = { platform = source.actorId; platformExpanded = false }
                         )
                     }
@@ -132,7 +132,7 @@ fun QueryLibraryPanel(
                 if (compatibleSources.isEmpty()) {
                     Text(
                         if (isJobQuery(category)) {
-                            "No execution-tested job source is available for this country yet. Save as an unassigned draft; actor testing is a separate gated step."
+                            "No enabled, schema-validated job source is available for this country yet. Save as an unassigned draft."
                         } else {
                             "Current registered actors are job-board sources and have not passed an execution test yet. Service or founder-pain sources also need to be registered before assignment."
                         },
@@ -285,7 +285,7 @@ fun QueryLibraryPanel(
                                     text = { Text(country.name) },
                                     onClick = {
                                         assignmentCountry = country.code
-                                        if (compatibleSources.none { it.actorId == assignmentActor && country.code in it.countries }) {
+                                        if (state.sources.none { it.actorId == assignmentActor && country.code in it.countries }) {
                                             assignmentActor = ""
                                         }
                                         assignmentCountryExpanded = false
