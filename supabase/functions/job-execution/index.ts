@@ -73,8 +73,9 @@ async function verifyClerk(token: string): Promise<string> {
   return p.sub;
 }
 export function resolveCountryRuns(actor: Record<string,any>, requestedCountries: string[]) {
-  const countryFilter = Boolean(actor.input_schema?.fieldMapping?.countriesField) &&
-    actor.apify_actor_id !== "panix/remote-jobs-scraper";
+  const countryFilter = actor.apify_actor_id !== "panix/remote-jobs-scraper" &&
+    (Boolean(actor.input_schema?.fieldMapping?.countriesField) ||
+      (actor.apify_actor_id === "valig/glassdoor-jobs-scraper" && Boolean(actor.input_schema?.fields?.location)));
   if (!countryFilter) {
     return { countryFilter: false, countries: [] as string[], missingTargetCountries: false, unsupportedTargetCountries: false };
   }
@@ -119,6 +120,8 @@ export function buildInput(actor: Record<string,any>, plan: Record<string,any>, 
     input[countryField] = fields[countryField].type === "string_array"
       ? countries.map((c:string) => schema.countryFormat === "country_name" ? countryName(c) : (c === "GB" ? "uk" : c.toLowerCase()))
       : value;
+  } else if (actor.apify_actor_id === "valig/glassdoor-jobs-scraper" && fields.location && countries.length) {
+    input.location = "Remote, " + countryName(countries[0]);
   }
   const mappings: Array<[string,unknown[]]> = [
     ["titles",categories.length ? categories : keywords],
