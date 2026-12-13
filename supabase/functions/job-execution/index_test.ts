@@ -1,4 +1,4 @@
-import { buildInput, resolveCountryRuns } from "./index.ts";
+import { arrangement, buildInput, isRemoteListing, resolveCountryRuns } from "./index.ts";
 
 Deno.test("category-only job plans populate required free-text actor keywords", () => {
   const actor = {
@@ -87,4 +87,26 @@ Deno.test("Nigeria eligibility actor is not incorrectly treated as target-countr
   };
   const plan = resolveCountryRuns(actor, []);
   if (plan.countryFilter || plan.countries.length) throw new Error("PANIX uses Nigeria applicant eligibility, not target-country runs.");
+});
+
+Deno.test("remote-only discovery accepts explicit remote work", () => {
+  if (!isRemoteListing({ isRemote: true })) throw new Error("Explicit remote flag should be accepted.");
+  if (!isRemoteListing({ workArrangement: "Fully Remote" })) throw new Error("Explicit remote arrangement should be accepted.");
+});
+
+Deno.test("remote-only discovery recognizes remote location labels", () => {
+  if (arrangement({ location: "Remote, United States" }) !== "remote") {
+    throw new Error("Remote location labels should be recognized.");
+  }
+});
+
+Deno.test("remote-only discovery rejects hybrid, onsite, and unknown arrangements", () => {
+  for (const item of [
+    { workArrangement: "Hybrid remote" },
+    { workArrangement: "On-site" },
+    { location: "New York, NY" },
+    {},
+  ]) {
+    if (isRemoteListing(item)) throw new Error("Non-remote or ambiguous listing must not be saved.");
+  }
 });
