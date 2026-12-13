@@ -100,7 +100,7 @@ The user must be able to inspect, correct and reset learned preferences. Never s
 - Profile: candidate details, skills, CV and search preferences.
 - Settings: integrations, AI provider configuration, privacy and learning controls.
 
-The overview, discovery-source registry and query library are supporting workspace tools, not the primary experience.
+The overview and discovery-source registry are supporting workspace tools, not the primary experience. Search instructions are created from the conversation; users do not maintain a separate query library.
 
 ## Current integration contract
 
