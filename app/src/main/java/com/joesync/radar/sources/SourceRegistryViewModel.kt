@@ -92,7 +92,7 @@ class SourceRegistryViewModel : ViewModel() {
                 if (generation != sessionGeneration) return@launch
                 _uiState.value = _uiState.value.copy(
                     isInspecting = false,
-                    inspectionError = "Live schema inspection failed. Confirm you are signed in with the JoeSync platform-admin account, then retry. No actor runs were started."
+                    inspectionError = inspectionFailureMessage(error)
                 )
             }
         }
@@ -159,4 +159,17 @@ private fun JsonObject.toRadarSource(): RadarSource? {
         maxRunCostUsd = text("max_run_cost_usd").ifBlank { null },
         manualCostApprovalRequired = flag("require_manual_cost_approval")
     )
+}
+
+
+private fun inspectionFailureMessage(error: Exception): String {
+    val raw = error.message.orEmpty()
+        .replace(Regex("(?i)Bearer\\s+[^\\s\\"}]+"), "Bearer [redacted]")
+        .take(1200)
+    val serverMessage = Regex("\\\"error\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
+        .find(raw)?.groupValues?.getOrNull(1)
+    val serverCode = Regex("\\\"code\\\"\\s*:\\s*\\\"([A-Z0-9_]+)\\\"")
+        .find(raw)?.groupValues?.getOrNull(1)
+    val detail = serverMessage ?: serverCode ?: raw.takeIf { it.isNotBlank() } ?: "Unknown request error"
+    return "Live schema inspection failed: $detail. No actor runs were started."
 }
