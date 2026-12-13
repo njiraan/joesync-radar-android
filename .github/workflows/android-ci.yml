@@ -36,6 +36,9 @@ jobs:
       - name: Test job assistant search context
         run: deno test supabase/functions/_shared/job-search-context_test.ts
 
+      - name: Type-check job assistant Edge Function
+        run: deno check supabase/functions/job-assistant/index.ts
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
