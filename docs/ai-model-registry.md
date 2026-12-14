@@ -1,8 +1,9 @@
 # JoeSync Radar AI Model Registry
 
-Status: Phase 5 implementation specification. The registry selector is implemented in
-`supabase/functions/_shared/model-registry.ts`; the database schema and provider
-catalogue synchronizer are not deployed yet.
+Status: Phase 5 implementation in progress. The pure selector and ordered fallback
+candidates are implemented, and the job-assistant Edge Function now reads the
+registry and fails closed if it is unavailable. The database migration is committed
+but has not been applied to the hosted Supabase project.
 
 ## Product rule: cloud-only and free-only
 
@@ -70,9 +71,11 @@ provider popularity.
 Both tables contain public catalogue metadata, never credentials.
 
 - Enable RLS.
-- Grant only SELECT to the app's authenticated role (and no write privileges).
-- Use a read policy for authenticated users.
-- Only trusted server-side synchronisation may insert/update catalogue rows.
+- Do not grant direct table access to `anon` or `authenticated`; keep the tables
+  unavailable through the public Data API.
+- Grant the required SELECT/INSERT/UPDATE/DELETE privileges only to `service_role`.
+- Enable RLS as defense in depth; trusted server-side synchronisation is the only
+  writer.
 - Do not add provider API keys, encrypted provider secrets, workspace IDs, or
   usage records to these global catalogue tables.
 - The app should read the catalogue through a Clerk-authenticated Edge Function
@@ -80,8 +83,8 @@ Both tables contain public catalogue metadata, never credentials.
   existing server-only `workspace_provider_credentials` table.
 
 Supabase's 2026 Data API changes mean newly created public tables are not
-automatically exposed. The migration must explicitly grant only the required
-privileges and enable RLS.
+automatically exposed. This design intentionally keeps both tables server-only,
+with no grants to public client roles and RLS enabled.
 
 ## Runtime contract
 
