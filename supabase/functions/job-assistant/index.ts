@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
-import { buildJobSearchContext } from "./search-context.ts";
+import { buildCandidateJobContext } from "./search-context.ts";
 import { selectFreeModelCandidatesForTask, type AgentModelRoute, type RegistryModel } from "../_shared/model-registry.ts";
 
 const USER_ID = /^user_[A-Za-z0-9]+$/;
@@ -172,13 +172,11 @@ Deno.serve(async (req: Request) => {
     if (historyError) {
       return failure(stage, "HISTORY_LOAD_FAILED", 503, { error: "Unable to load chat history.", code: "HISTORY_LOAD_FAILED" });
     }
-    const profile = {
-      candidate: candidateResult.data ?? {},
-      explicit_preferences: intelligenceResult.data?.explicit_preferences ?? {},
-      learned_preferences: intelligenceResult.data?.learned_preferences ?? {},
-      job_preferences: intelligenceResult.data ?? {},
-      job_search_context: buildJobSearchContext(queryTemplatesResult.data ?? []),
-    };
+    const profile = buildCandidateJobContext(
+      candidateResult.data ?? {},
+      intelligenceResult.data ?? {},
+      queryTemplatesResult.data ?? [],
+    );
     const systemPrompt = [
       "You are JoeSync, a personal AI job-search assistant.",
       "Help users discover jobs, assess fit, prepare application drafts and track outcomes.",
