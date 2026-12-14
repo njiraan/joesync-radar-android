@@ -1,0 +1,92 @@
+import {
+  isVerifiedFreeModel,
+  selectFreeModelForTask,
+  type RegistryModel,
+} from "./model-registry.ts";
+
+const now = new Date("2026-12-14T12:00:00.000Z");
+
+function model(overrides: Partial<RegistryModel> = {}): RegistryModel {
+  return {
+    id: "gemini-cv",
+    provider_id: "gemini",
+    model_id: "gemini-free-candidate",
+    capabilities: ["cv_writing"],
+    is_active: true,
+    free_verified: true,
+    input_price_per_million: 0,
+    output_price_per_million: 0,
+    free_quota_available: true,
+    verified_at: "2026-12-14T00:00:00.000Z",
+    verification_expires_at: "2026-12-15T00:00:00.000Z",
+    quality_score: null,
+    latency_score: null,
+    ...overrides,
+  };
+}
+
+Deno.test("accepts a verified, active, zero-cost cloud model with a configured provider", () => {
+  if (!isVerifiedFreeModel(model(), new Set(["gemini"]), now)) {
+    throw new Error("Expected eligible free model");
+  }
+});
+
+Deno.test("rejects a model when either inference price is unknown or non-zero", () => {
+  const unknownPrice = model({ output_price_per_million: null });
+  const paidPrice = model({ input_price_per_million: 0.01 });
+  if (isVerifiedFreeModel(unknownPrice, new Set(["gemini"]), now)) {
+    throw new Error("Unknown pricing must not pass free-only verification");
+  }
+  if (isVerifiedFreeModel(paidPrice, new Set(["gemini"]), now)) {
+    throw new Error("Paid pricing must not pass free-only verification");
+  }
+});
+
+Deno.test("rejects stale verification, exhausted quota, and unconfigured providers", () => {
+  const stale = model({ verification_expires_at: "2026-12-14T11:59:59.000Z" });
+  const exhausted = model({ free_quota_available: false });
+  if (isVerifiedFreeModel(stale, new Set(["gemini"]), now)) throw new Error("Stale verification accepted");
+  if (isVerifiedFreeModel(exhausted, new Set(["gemini"]), now)) throw new Error("Exhausted free quota accepted");
+  if (isVerifiedFreeModel(model(), new Set(), now)) throw new Error("Unconfigured provider accepted");
+});
+
+Deno.test("selects the configured primary model for its assigned speciality", () => {
+  const primary = model();
+  const result = selectFreeModelForTask({
+    task: "cv_application",
+    route: { task_key: "cv_application", primary_model_id: primary.id, fallback_model_id: null },
+    models: [primary],
+    configuredProviders: new Set(["gemini"]),
+    now,
+  });
+  if (result?.model.id !== primary.id || result.route !== "primary") {
+    throw new Error("Expected primary CV model");
+  }
+});
+
+Deno.test("uses fallback only when the primary is not eligible", () => {
+  const primary = model({ id: "primary", free_quota_available: false });
+  const fallback = model({ id: "fallback", provider_id: "openrouter", model_id: "router-free-candidate" });
+  const result = selectFreeModelForTask({
+    task: "cv_application",
+    route: { task_key: "cv_application", primary_model_id: primary.id, fallback_model_id: fallback.id },
+    models: [primary, fallback],
+    configuredProviders: new Set(["gemini", "openrouter"]),
+    now,
+  });
+  if (result?.model.id !== fallback.id || result.route !== "fallback") {
+    throw new Error("Expected eligible fallback CV model");
+  }
+});
+
+Deno.test("does not route a model to a speciality it does not support", () => {
+  const textOnly = model({ capabilities: ["text_generation"] });
+  const result = selectFreeModelForTask({
+    task: "speech_to_text",
+    route: { task_key: "speech_to_text", primary_model_id: textOnly.id, fallback_model_id: null },
+    models: [textOnly],
+    configuredProviders: new Set(["gemini"]),
+    now,
+  });
+  if (result !== null) throw new Error("Incompatible model was selected for transcription");
+});
