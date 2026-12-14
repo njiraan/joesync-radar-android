@@ -319,6 +319,26 @@ private fun OpportunityCard(
             opportunity.legitimacyReasons.take(2).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
             Text(if (opportunity.candidateMatchScore == null) "Candidate fit: not assessed" else "Candidate fit score: ${opportunity.candidateMatchScore}", style = MaterialTheme.typography.bodySmall)
             Text("Qualification: ${opportunity.qualificationStatus}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            opportunity.qualificationEvidence?.let { evidence ->
+                Spacer(Modifier.height(4.dp))
+                Text("AI assessment details", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                evidence.fitSummary?.let { Text("Candidate fit: $it", style = MaterialTheme.typography.bodySmall) }
+                Text(
+                    "Fit confidence: ${evidence.fitConfidence?.let { "${(it * 100).toInt()}%" } ?: "Not provided"} · Location eligibility: ${evidence.locationEligibility ?: "Unclear"}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                evidence.strengths.take(3).forEach { Text("Strength: $it", style = MaterialTheme.typography.bodySmall) }
+                evidence.gaps.take(3).forEach { Text("Gap: $it", style = MaterialTheme.typography.bodySmall) }
+                evidence.legitimacySummary?.let { Text("Listing assessment: $it", style = MaterialTheme.typography.bodySmall) }
+                Text(
+                    "Legitimacy confidence: ${evidence.legitimacyConfidence?.let { "${(it * 100).toInt()}%" } ?: "Not provided"}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                evidence.redFlags.take(4).forEach { Text("Warning: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                evidence.positiveSignals.take(3).forEach { Text("Positive signal: $it", style = MaterialTheme.typography.bodySmall) }
+                evidence.limitations.take(3).forEach { Text("Not verified: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                evidence.overallSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
             opportunity.description?.take(360)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             TextButton(onClick = { runCatching { uriHandler.openUri(opportunity.sourceUrl) } }) { Text("Open original listing") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
