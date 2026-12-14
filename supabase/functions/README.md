@@ -78,7 +78,7 @@ A valid API key is not, by itself, proof of free inference. Saving only enables 
 
 - Clerk session JWT is verified server-side using the shared Clerk verifier.
 - Workspace membership is resolved from the verified Clerk identity; no user/workspace identifier is accepted from the client.
-- Provider keys are encrypted with AES-GCM using the same versioned vault derivation used by the qualification function. Configure `CREDENTIAL_VAULT_ENCRYPTION_KEY` as a dedicated high-entropy Supabase Function secret and keep it stable across all functions that decrypt credentials. The existing qualification function retains its legacy service-role-key fallback for compatibility; migrate to the dedicated secret before rotating either key.
+- Provider keys are encrypted with AES-GCM using the same versioned vault derivation used by the qualification function. Configure `CREDENTIAL_VAULT_ENCRYPTION_KEY` as a dedicated high-entropy Supabase Function secret and keep it stable across all functions that decrypt credentials. Both credential encryption and decryption now fail closed when this dedicated secret is absent; neither function falls back to the Supabase service-role key. Existing credentials encrypted with the legacy service-role-key fallback require a controlled migration before the dedicated secret is enabled in production, otherwise they will no longer decrypt.
 - Provider keys and upstream response bodies are never logged or returned.
 - The function must be deployed with `verify_jwt=false` when using Clerk session tokens, because it performs its own Clerk verification. Do not deploy without reviewing the live baseline and obtaining approval.
 
