@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
 import { selectFreeModelCandidatesForTask, type AgentModelRoute, type RegistryModel } from "../_shared/model-registry.ts";
 import { decryptProviderCredentialWithLegacyFallback, encryptProviderCredential } from "../_shared/provider-credential-vault.ts";
+import { assessLocationEligibility } from "./location-eligibility.ts";
 
 const USER_ID = /^user_[A-Za-z0-9]+$/;
 const SESSION_ID = /^sess_[A-Za-z0-9]+$/;
@@ -362,10 +363,23 @@ Deno.serve(async (req: Request) => {
         code: lastFailure,
       }, status);
     }
+    const locationAssessment = assessLocationEligibility(candidate.location, {
+      title: listing.title,
+      location: listing.location,
+      description: listing.description,
+      work_arrangement: listing.work_arrangement,
+    });
+    // Deterministic evidence wins over model inference. In particular, a model
+    // cannot turn a generic "remote" label into worldwide eligibility.
+    evaluation.fit.location_eligibility = locationAssessment.status;
+    evaluation.fit.reasons = [...evaluation.fit.reasons, locationAssessment.reason].slice(0, 8);
+    evaluation.fit.summary = (evaluation.fit.summary + " " + locationAssessment.reason).slice(0, 1200);
     const fitScore = evaluation.fit.score;
     const legitimacyStatus = evaluation.legitimacy.status;
     const qualificationStatus = legitimacyStatus === "confirmed_scam" || legitimacyStatus === "suspicious"
       ? "needs_review"
+      : locationAssessment.status === "ineligible" ? "not_a_match"
+      : locationAssessment.status === "unclear" ? "needs_review"
       : fitScore < 45 ? "not_a_match"
       : fitScore >= 70 && legitimacyStatus === "likely_legitimate" ? "qualified"
       : "needs_review";
