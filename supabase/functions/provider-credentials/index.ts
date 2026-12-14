@@ -171,7 +171,7 @@ Deno.serve(async (request: Request) => {
         (!item.verification_expires_at || Date.parse(item.verification_expires_at) > now))
       : null;
     const freeConfirmed = Boolean(matchingFreeModel);
-    const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY");
     if (!root) return json({ error: "Credential encryption is not configured.", code: "CREDENTIAL_ENCRYPTION_NOT_CONFIGURED" }, 503);
     const displayName = clean(body.display_name, 80) || PROVIDERS[providerId].name;
     if (displayName.length < 2) return json({ error: "Provider display name must contain at least two characters.", code: "INVALID_DISPLAY_NAME" }, 400);
