@@ -1,4 +1,4 @@
-import { decryptProviderCredential, encryptProviderCredential } from "./provider-credential-vault.ts";
+import { decryptProviderCredential, decryptProviderCredentialWithLegacyFallback, encryptProviderCredential } from "./provider-credential-vault.ts";
 
 const ROOT = "test-only-credential-vault-key-material-32-bytes-minimum";
 
@@ -46,4 +46,25 @@ Deno.test("provider credential vault rejects short root keys", async () => {
     rejected = true;
   }
   if (!rejected) throw new Error("Short root key was accepted");
+});
+
+
+Deno.test("legacy provider credentials decrypt with the legacy key and report migration", async () => {
+  const legacyRoot = "legacy-test-only-service-role-key-material-32-bytes";
+  const dedicatedRoot = "dedicated-test-only-vault-key-material-32-bytes";
+  const encrypted = await encryptProviderCredential("legacy-secret", legacyRoot);
+  const result = await decryptProviderCredentialWithLegacyFallback(encrypted, dedicatedRoot, legacyRoot);
+  if (result.plaintext !== "legacy-secret" || !result.usedLegacyKey) {
+    throw new Error("Legacy credential was not identified for migration");
+  }
+});
+
+Deno.test("provider credentials prefer the dedicated key without using legacy fallback", async () => {
+  const dedicatedRoot = "dedicated-test-only-vault-key-material-32-bytes";
+  const legacyRoot = "legacy-test-only-service-role-key-material-32-bytes";
+  const encrypted = await encryptProviderCredential("new-secret", dedicatedRoot);
+  const result = await decryptProviderCredentialWithLegacyFallback(encrypted, dedicatedRoot, legacyRoot);
+  if (result.plaintext !== "new-secret" || result.usedLegacyKey) {
+    throw new Error("Dedicated vault key was not preferred");
+  }
 });
