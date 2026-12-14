@@ -54,7 +54,7 @@ Deno.test("selects the configured primary model for its assigned speciality", ()
   const primary = model();
   const result = selectFreeModelForTask({
     task: "cv_application",
-    route: { task_key: "cv_application", primary_model_id: primary.id, fallback_model_id: null },
+    route: { task_key: "cv_application", primary_model_id: primary.id, fallback_model_id: null, is_active: true },
     models: [primary],
     configuredProviders: new Set(["gemini"]),
     now,
@@ -69,7 +69,7 @@ Deno.test("uses fallback only when the primary is not eligible", () => {
   const fallback = model({ id: "fallback", provider_id: "openrouter", model_id: "router-free-candidate" });
   const result = selectFreeModelForTask({
     task: "cv_application",
-    route: { task_key: "cv_application", primary_model_id: primary.id, fallback_model_id: fallback.id },
+    route: { task_key: "cv_application", primary_model_id: primary.id, fallback_model_id: fallback.id, is_active: true },
     models: [primary, fallback],
     configuredProviders: new Set(["gemini", "openrouter"]),
     now,
@@ -83,10 +83,22 @@ Deno.test("does not route a model to a speciality it does not support", () => {
   const textOnly = model({ capabilities: ["text_generation"] });
   const result = selectFreeModelForTask({
     task: "speech_to_text",
-    route: { task_key: "speech_to_text", primary_model_id: textOnly.id, fallback_model_id: null },
+    route: { task_key: "speech_to_text", primary_model_id: textOnly.id, fallback_model_id: null, is_active: true },
     models: [textOnly],
     configuredProviders: new Set(["gemini"]),
     now,
   });
   if (result !== null) throw new Error("Incompatible model was selected for transcription");
+});
+
+Deno.test("does not route through a disabled specialist route", () => {
+  const primary = model();
+  const result = selectFreeModelForTask({
+    task: "cv_application",
+    route: { task_key: "cv_application", primary_model_id: primary.id, fallback_model_id: null, is_active: false },
+    models: [primary],
+    configuredProviders: new Set(["gemini"]),
+    now,
+  });
+  if (result !== null) throw new Error("Disabled agent route was selected");
 });
