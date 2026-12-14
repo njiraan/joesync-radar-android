@@ -18,6 +18,7 @@ import com.joesync.radar.onboarding.WorkspaceOnboardingUiState
 import com.joesync.radar.sources.SourceRegistryUiState
 import com.joesync.radar.queries.QueryLibraryUiState
 import com.joesync.radar.providers.ProviderSettingsUiState
+import com.joesync.radar.profile.CandidateProfileUiState
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +55,7 @@ class NavigationAcceptanceTest {
                     applicationDraftsState = ApplicationDraftsUiState(),
                     queryLibraryState = QueryLibraryUiState(),
                     providerSettingsState = ProviderSettingsUiState(),
+                    candidateProfileState = CandidateProfileUiState(),
                     selectedSavedJob = null,
                     activePage = activePage,
                     darkMode = true,
@@ -73,6 +75,12 @@ class NavigationAcceptanceTest {
                     onTestProviderKey = { _, _ -> },
                     onSaveProviderKey = { _, _, _ -> },
                     onDisableProvider = {},
+                    onOpenCandidateProfile = { activePage = "profile" },
+                    onRefreshCandidateProfile = {},
+                    onUpdateCandidateProfile = {},
+                    onUpdateExplicitPreferences = {},
+                    onSaveCandidateProfile = {},
+                    onResetLearnedPreferences = {},
                     onBackFromQueryLibrary = { activePage = "dashboard" },
                     onRefreshQueryLibrary = {},
                     onCreateQuery = {},
