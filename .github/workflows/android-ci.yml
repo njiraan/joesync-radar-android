@@ -57,6 +57,9 @@ jobs:
       - name: Test sanitized model catalogue response
         run: deno test supabase/functions/_shared/model-catalog-response_test.ts
 
+      - name: Test provider credential vault encryption
+        run: deno test supabase/functions/_shared/provider-credential-vault_test.ts
+
       - name: Verify AI model registry migration and RLS
         run: |
           postgres_container="$(docker ps --filter ancestor=postgres:17 --format '{{.ID}}' | head -n 1)"
@@ -73,6 +76,9 @@ jobs:
 
       - name: Type-check job qualification Edge Function
         run: deno check supabase/functions/job-qualification/index.ts
+
+      - name: Type-check provider credential management Edge Function
+        run: deno check supabase/functions/provider-credentials/index.ts
 
       - name: Type-check provider credential management Edge Function
         run: deno check supabase/functions/provider-credentials/index.ts
