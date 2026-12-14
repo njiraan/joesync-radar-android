@@ -200,3 +200,14 @@ Deno.test("an explicit country or work arrangement in the current request overri
   if (plan.countries.join(",") !== "DE") throw new Error("Current-request country should be retained.");
   if (plan.work_arrangements.join(",") !== "remote") throw new Error("Current-request remote instruction should override saved hybrid preference.");
 });
+
+
+Deno.test("excluded phrases are filtered when they appear inside a longer keyword", () => {
+  const filtered = filterExcludedSearchTerms(
+    ["remote virtual assistant", "commission-only sales roles", "data entry support"],
+    ["commission-only sales"],
+  );
+  if (filtered.join(",") !== "remote virtual assistant,data entry support") {
+    throw new Error("An excluded phrase must be removed even when surrounded by other keyword text.");
+  }
+});

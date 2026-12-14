@@ -174,7 +174,7 @@ export function normalizeJobSearchPlan(
     ...plan,
     job_categories: allowedCategories.length ? allowedCategories : (categories.length ? [] : preferredCategories),
     excluded_categories: excluded,
-    keywords: stringList(plan.keywords).slice(0, 30),
+    keywords: filterExcludedSearchTerms(stringList(plan.keywords), excluded).slice(0, 30),
     countries: resolvedCountries,
     work_arrangements: resolvedArrangements,
     employment_types: stringList(plan.employment_types).slice(0, 12),
@@ -191,6 +191,7 @@ export function filterExcludedSearchTerms(values: string[], excluded: string[]):
   const blocked = excluded.map(normalizedKey).filter(Boolean);
   return values.filter((value) => {
     const key = normalizedKey(value);
-    return !blocked.some((term) => key === term || key.startsWith(term + " ") || key.includes(" " + term + " "));
+    const padded = " " + key + " ";
+    return !blocked.some((term) => padded.includes(" " + term + " "));
   });
 }
