@@ -27,7 +27,8 @@ fun DashboardPanel(
     onOpenChat: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenQueries: () -> Unit,
-    onOpenProviderSettings: () -> Unit
+    onOpenProviderSettings: () -> Unit,
+    onOpenCandidateProfile: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -96,6 +97,14 @@ fun DashboardPanel(
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Query Library")
+        }
+
+        OutlinedButton(
+            onClick = onOpenCandidateProfile,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Candidate profile & job preferences")
         }
 
         OutlinedButton(
