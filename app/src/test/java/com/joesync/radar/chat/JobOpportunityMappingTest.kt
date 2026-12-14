@@ -104,3 +104,52 @@ class JobOpportunityMappingTest {
         assertNull(mapSavedJobOpportunity(savedRow, foreignListing))
     }
 }
+
+
+    @Test
+    fun mapsDetailedQualificationEvidenceAndUncertainty() {
+        val row = Json.parseToJsonElement(
+            """
+            {
+              "id": "listing-qualified",
+              "workspace_id": "workspace-1",
+              "user_id": "user-1",
+              "title": "Remote Support Specialist",
+              "company_name": "Example Co",
+              "source_url": "https://example.com/job/qualified",
+              "qualification_status": "needs_review",
+              "ai_evaluation": {
+                "provider": "groq",
+                "model": "verified-free-model",
+                "overall_summary": "Good skills match, but employer details need review.",
+                "limitations": ["No independent web verification was performed."],
+                "candidate_fit": {
+                  "confidence": 0.82,
+                  "location_eligibility": "unclear",
+                  "summary": "The role matches the candidate's support experience.",
+                  "strengths": ["Customer support experience"],
+                  "gaps": ["No salary range supplied"],
+                  "reasons": ["Relevant experience"]
+                },
+                "listing_legitimacy": {
+                  "confidence": 0.64,
+                  "summary": "The listing is plausible but not independently verified.",
+                  "red_flags": ["Employer domain not confirmed"],
+                  "positive_signals": ["Detailed responsibilities"],
+                  "limitations": ["Vacancy availability not verified."]
+                }
+              }
+            }
+            """.trimIndent()
+        ).jsonObject
+
+        val evidence = row.toJobOpportunityOrNull()?.qualificationEvidence
+
+        assertEquals(0.82, evidence?.fitConfidence)
+        assertEquals("unclear", evidence?.locationEligibility)
+        assertEquals(listOf("Customer support experience"), evidence?.strengths)
+        assertEquals(listOf("Employer domain not confirmed"), evidence?.redFlags)
+        assertEquals("Good skills match, but employer details need review.", evidence?.overallSummary)
+        assertEquals("verified-free-model", evidence?.model)
+        assertEquals(listOf("No independent web verification was performed."), evidence?.limitations)
+    }
