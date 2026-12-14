@@ -149,6 +149,9 @@ class JobOpportunityMappingTest {
         assertEquals(listOf("Employer domain not confirmed"), evidence?.redFlags)
         assertEquals("Good skills match, but employer details need review.", evidence?.overallSummary)
         assertEquals("verified-free-model", evidence?.model)
-        assertEquals(listOf("No independent web verification was performed."), evidence?.limitations)
+        assertEquals(
+            listOf("Vacancy availability not verified.", "No independent web verification was performed."),
+            evidence?.limitations
+        )
     }
 }
