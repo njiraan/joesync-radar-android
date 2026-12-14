@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -40,7 +41,7 @@ fun ProviderSettingsPanel(
 ) {
     var selectedProvider by rememberSaveable { mutableStateOf("groq") }
     var displayName by rememberSaveable { mutableStateOf("Groq") }
-    var apiKey by rememberSaveable { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf("") }
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val selected = state.supportedProviders.firstOrNull { it.providerId == selectedProvider }
 
@@ -112,7 +113,10 @@ fun ProviderSettingsPanel(
                         enabled = apiKey.length >= 12 && !state.isWorking
                     ) { Text("Test key") }
                     Button(
-                        onClick = { onSave(selectedProvider, apiKey, displayName) },
+                        onClick = {
+                            onSave(selectedProvider, apiKey, displayName)
+                            apiKey = ""
+                        },
                         modifier = Modifier.weight(1f),
                         enabled = apiKey.length >= 12 && displayName.trim().length >= 2 && !state.isWorking
                     ) { Text("Save key") }
