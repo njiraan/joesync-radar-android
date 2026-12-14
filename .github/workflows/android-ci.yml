@@ -54,6 +54,9 @@ jobs:
       - name: Test free-only AI model routing
         run: deno test supabase/functions/_shared/model-registry_test.ts
 
+      - name: Test sanitized model catalogue response
+        run: deno test supabase/functions/_shared/model-catalog-response_test.ts
+
       - name: Verify AI model registry migration and RLS
         run: |
           postgres_container="$(docker ps --filter ancestor=postgres:17 --format '{{.ID}}' | head -n 1)"
@@ -64,6 +67,9 @@ jobs:
 
       - name: Type-check job assistant Edge Function
         run: deno check supabase/functions/job-assistant/index.ts
+
+      - name: Type-check authenticated model catalogue Edge Function
+        run: deno check supabase/functions/ai-model-catalog/index.ts
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
