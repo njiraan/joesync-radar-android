@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
 import { selectFreeModelCandidatesForTask, type AgentModelRoute, type RegistryModel } from "../_shared/model-registry.ts";
+import { decryptProviderCredential } from "../_shared/provider-credential-vault.ts";
 
 const USER_ID = /^user_[A-Za-z0-9]+$/;
 const SESSION_ID = /^sess_[A-Za-z0-9]+$/;
@@ -12,40 +13,6 @@ function json(body: Record<string, unknown>, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
-}
-function bytes(value: string): Uint8Array<ArrayBuffer> {
-  const encoded = new TextEncoder().encode(value);
-  const output = new Uint8Array(new ArrayBuffer(encoded.byteLength));
-  output.set(encoded);
-  return output;
-}
-function b64url(value: string): Uint8Array<ArrayBuffer> {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
-  const output = new Uint8Array(new ArrayBuffer(binary.length));
-  for (let i = 0; i < binary.length; i++) output[i] = binary.charCodeAt(i);
-  return output;
-}
-function text(value: unknown, max: number): string {
-  return typeof value === "string" ? value.trim().slice(0, max) : "";
-}
-async function vaultKey(root: string): Promise<CryptoKey> {
-  const hmac = await crypto.subtle.importKey("raw", bytes(root), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const derived = await crypto.subtle.sign("HMAC", hmac, bytes("joesync-js01-workspace-provider-credentials:v1"));
-  return crypto.subtle.importKey("raw", derived, { name: "AES-GCM" }, false, ["decrypt"]);
-}
-async function decryptSecret(value: string, root: string): Promise<string> {
-  const parts = value.split(".");
-  if (parts.length !== 4 || parts[0] !== "v1") throw new Error("PROVIDER_CREDENTIAL_FORMAT_UNSUPPORTED");
-  const iv = b64url(parts[1]);
-  const tag = b64url(parts[2]);
-  const encrypted = b64url(parts[3]);
-  const combined = new Uint8Array(new ArrayBuffer(encrypted.length + tag.length));
-  combined.set(encrypted);
-  combined.set(tag, encrypted.length);
-  const key = await vaultKey(root);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, combined);
-  return new TextDecoder().decode(plain);
 }
 async function verifyClerk(token: string): Promise<string> {
   const issuerValue = Deno.env.get("CLERK_JWT_ISSUER")?.trim() ?? "";
@@ -265,7 +232,7 @@ Deno.serve(async (req: Request) => {
       }
 
       let apiKey = "";
-      try { apiKey = await decryptSecret(credential.encrypted_api_key, root); }
+      try { apiKey = await decryptProviderCredential(credential.encrypted_api_key, root); }
       catch {
         lastFailure = "PROVIDER_CREDENTIAL_DECRYPT_FAILED";
         continue;
