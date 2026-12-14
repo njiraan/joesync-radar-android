@@ -13,11 +13,18 @@ function json(body: Record<string, unknown>, status = 200): Response {
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
-function bytes(value: string): Uint8Array { return new TextEncoder().encode(value); }
-function b64url(value: string): Uint8Array {
+function bytes(value: string): Uint8Array<ArrayBuffer> {
+  const encoded = new TextEncoder().encode(value);
+  const output = new Uint8Array(new ArrayBuffer(encoded.byteLength));
+  output.set(encoded);
+  return output;
+}
+function b64url(value: string): Uint8Array<ArrayBuffer> {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const output = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i++) output[i] = binary.charCodeAt(i);
+  return output;
 }
 function text(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -33,7 +40,7 @@ async function decryptSecret(value: string, root: string): Promise<string> {
   const iv = b64url(parts[1]);
   const tag = b64url(parts[2]);
   const encrypted = b64url(parts[3]);
-  const combined = new Uint8Array(encrypted.length + tag.length);
+  const combined = new Uint8Array(new ArrayBuffer(encrypted.length + tag.length));
   combined.set(encrypted);
   combined.set(tag, encrypted.length);
   const key = await vaultKey(root);
@@ -215,8 +222,8 @@ Deno.serve(async (req: Request) => {
       return json({ error: "No eligible free qualification model could be reserved.", code: lastFailure }, status);
     }
 
-    const candidate = candidateResult.data ?? {};
-    const preferences = intelligenceResult.data ?? {};
+    const candidate = (candidateResult.data ?? {}) as Record<string, unknown>;
+    const preferences = (intelligenceResult.data ?? {}) as Record<string, unknown>;
     const job = {
       source_platform: listing.source_platform,
       source_url: listing.source_url,
