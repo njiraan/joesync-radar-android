@@ -115,6 +115,8 @@ class CandidateProfileViewModel : ViewModel() {
             preferences.salaryMin.isNotBlank() && prefMin == null || preferences.salaryMax.isNotBlank() && prefMax == null -> "Enter valid numeric preference salary values."
             prefMin != null && prefMax != null && prefMax < prefMin -> "Preferred maximum salary must be at least the minimum."
             profile.yearsExperience.isNotBlank() && (profile.yearsExperience.toDoubleOrNull()?.let { it >= 0 } != true) -> "Years of experience must be a non-negative number."
+            profile.experienceLevel !in setOf("entry_level", "junior", "mid_level", "senior", "executive", "unspecified") -> "Choose a supported experience level."
+            preferences.experienceLevel !in setOf("entry_level", "junior", "mid_level", "senior", "executive", "unspecified") -> "Choose a supported preferred experience level."
             profile.salaryCurrency.length != 3 || preferences.salaryCurrency.length != 3 -> "Use a three-letter currency code, such as USD or NGN."
             else -> null
         }
