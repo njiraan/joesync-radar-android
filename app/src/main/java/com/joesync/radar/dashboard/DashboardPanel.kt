@@ -26,7 +26,8 @@ fun DashboardPanel(
     onSignOut: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenSources: () -> Unit,
-    onOpenQueries: () -> Unit
+    onOpenQueries: () -> Unit,
+    onOpenProviderSettings: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -95,6 +96,14 @@ fun DashboardPanel(
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Query Library")
+        }
+
+        OutlinedButton(
+            onClick = onOpenProviderSettings,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("AI provider settings")
         }
 
         OutlinedButton(
