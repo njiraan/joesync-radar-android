@@ -329,6 +329,7 @@ private fun OpportunityCard(
                 )
                 evidence.strengths.take(3).forEach { Text("Strength: $it", style = MaterialTheme.typography.bodySmall) }
                 evidence.gaps.take(3).forEach { Text("Gap: $it", style = MaterialTheme.typography.bodySmall) }
+                evidence.fitReasons.take(3).forEach { Text("Fit reason: $it", style = MaterialTheme.typography.bodySmall) }
                 evidence.legitimacySummary?.let { Text("Listing assessment: $it", style = MaterialTheme.typography.bodySmall) }
                 Text(
                     "Legitimacy confidence: ${evidence.legitimacyConfidence?.let { "${(it * 100).toInt()}%" } ?: "Not provided"}",
@@ -338,6 +339,9 @@ private fun OpportunityCard(
                 evidence.positiveSignals.take(3).forEach { Text("Positive signal: $it", style = MaterialTheme.typography.bodySmall) }
                 evidence.limitations.take(3).forEach { Text("Not verified: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 evidence.overallSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                listOfNotNull(evidence.provider, evidence.model).takeIf { it.isNotEmpty() }?.let {
+                    Text("Assessment model: ${it.joinToString(" · ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             opportunity.description?.take(360)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             TextButton(onClick = { runCatching { uriHandler.openUri(opportunity.sourceUrl) } }) { Text("Open original listing") }
