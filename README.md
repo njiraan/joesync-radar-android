@@ -22,12 +22,12 @@ See [docs/product-experience.md](docs/product-experience.md) for the product wor
 - Source readiness cards with blockers and maximum run-cost information.
 - Existing workspace overview, discovery-source registry and query library retained as supporting tools.
 
-The current chat flow does not yet execute paid actor runs or display collected job results. The separate approval, execution, collection, saved-job and application-tracking screens remain subsequent milestones. Android CI and real-device authentication/RLS isolation still require verification.
+The current chat flow does not yet execute paid actor runs or display collected job results. The separate approval, execution, collection, saved-job and application-tracking screens remain subsequent milestones. Android lint, unit tests, instrumentation-test compilation and debug APK assembly pass in CI; real-device authentication, token refresh and multi-user RLS isolation still require end-to-end verification.
 
 ## Stack
 
 - Kotlin and Jetpack Compose with Material 3
-- Android Gradle Plugin 9.5.0
+- Android Gradle Plugin 9.4.0
 - Gradle 9.6.0
 - JDK 17; compile SDK 37, target SDK 36, minimum SDK 26
 - Clerk Android API SDK
@@ -55,7 +55,7 @@ The current chat flow does not yet execute paid actor runs or display collected 
 
 ## Build
 
-Open the project in a compatible Android Studio release and allow Gradle sync. Install Android SDK Platform 37 and Build Tools 36.0.0, with JDK 17:
+Open the project in a compatible Android Studio release and allow Gradle sync. Install Android SDK Platform 37 and Build Tools 36.0.0 (the CI workflow also provisions the matching API 37 build tools), with JDK 17:
 
     ./gradlew lintDebug testDebugUnitTest assembleDebug
 
