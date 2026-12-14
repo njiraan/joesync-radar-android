@@ -63,7 +63,7 @@ Authenticated workspace-level management for supported OpenAI-compatible AI prov
 
 ### Client contract
 
-- `GET /functions/v1/provider-credentials` returns supported providers and a sanitized list of configured credentials. It never returns ciphertext or plaintext API keys; `has_key` is a boolean only.
+- `GET /functions/v1/provider-credentials` or authenticated `POST` with `{ "action": "list" }` returns supported providers and a sanitized list of configured credentials. It never returns ciphertext or plaintext API keys; `has_key` is a boolean only.
 - `POST` with `{ "action": "test", "provider_id": "...", "api_key": "..." }` validates the key by requesting the provider's `/models` endpoint. It does not run inference and does not persist the key.
 - `POST` with `{ "action": "save", "provider_id": "...", "api_key": "...", "display_name": "..." }` validates and encrypts the key before upserting it for the authenticated user's private workspace.
 - `POST` with `{ "action": "disable", "provider_id": "..." }` disables that provider for the workspace without returning or deleting its key.
@@ -83,3 +83,8 @@ A valid API key is not, by itself, proof of free inference. Saving only enables 
 - The function must be deployed with `verify_jwt=false` when using Clerk session tokens, because it performs its own Clerk verification. Do not deploy without reviewing the live baseline and obtaining approval.
 
 The credential-management function is source-only until explicitly approved for deployment. Its CI type-check is included in `.github/workflows/android-ci.yml`.
+
+
+### Android client
+
+The native Android app exposes this flow from Dashboard → **AI provider settings**. The Compose screen calls the Edge Function through the shared Supabase Functions client, which obtains the active Clerk session token. API key input is password-masked and kept in transient Compose state (not saved instance state); it is cleared immediately after the save action. The UI only receives sanitized provider metadata and a boolean indicating whether a key exists.
