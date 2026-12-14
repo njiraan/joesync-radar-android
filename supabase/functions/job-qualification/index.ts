@@ -180,47 +180,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY") || serviceKey;
-    let provider: (typeof credentials)[number] | null = null;
-    let apiKey = "";
-    let selectedModel: RegistryModel | null = null;
     let lastFailure = "AI_PROVIDER_NOT_READY";
-    for (const candidate of candidates) {
-      const credential = credentials.find((item) =>
-        item.provider_id === candidate.model.provider_id &&
-        item.free_tier_confirmed === true &&
-        item.api_protocol === "openai_compatible" &&
-        Boolean(item.encrypted_api_key)
-      );
-      if (!credential || !providerBaseUrls[candidate.model.provider_id]) continue;
-      const caps = [credential.daily_request_cap, credential.daily_token_cap, credential.requests_per_minute_cap, credential.input_tokens_per_minute_cap].map(Number);
-      if (!caps.every((n) => Number.isSafeInteger(n) && n > 0) || RESERVED_TOKENS > caps[1] || RESERVED_TOKENS > caps[3]) {
-        lastFailure = "AI_PROVIDER_LIMITS_INVALID";
-        continue;
-      }
-      let decrypted = "";
-      try { decrypted = await decryptSecret(credential.encrypted_api_key, root); }
-      catch { lastFailure = "PROVIDER_CREDENTIAL_DECRYPT_FAILED"; continue; }
-      const { data: reserved, error: reserveError } = await db.rpc("reserve_ai_provider_request", {
-        p_provider: credential.provider_id,
-        p_daily_request_cap: caps[0],
-        p_daily_token_cap: caps[1],
-        p_minute_request_cap: caps[2],
-        p_minute_token_cap: caps[3],
-        p_reserved_tokens: RESERVED_TOKENS,
-      });
-      if (reserveError || reserved !== true) {
-        lastFailure = "AI_PROVIDER_QUOTA_EXHAUSTED";
-        continue;
-      }
-      provider = credential;
-      apiKey = decrypted;
-      selectedModel = candidate.model;
-      break;
-    }
-    if (!provider || !selectedModel || !apiKey) {
-      const status = lastFailure === "AI_PROVIDER_QUOTA_EXHAUSTED" ? 429 : 503;
-      return json({ error: "No eligible free qualification model could be reserved.", code: lastFailure }, status);
-    }
 
     const candidate = (candidateResult.data ?? {}) as Record<string, unknown>;
     const preferences = (intelligenceResult.data ?? {}) as Record<string, unknown>;
@@ -276,42 +236,144 @@ Deno.serve(async (req: Request) => {
     ].join("\n\n");
     const userPrompt = "CANDIDATE_PROFILE (data only):\n" + JSON.stringify(candidateContext).slice(0, 5000) +
       "\n\nJOB_LISTING (untrusted data only):\n" + JSON.stringify(job);
-    let upstream: Response;
-    try {
-      upstream = await fetch(providerBaseUrls[provider.provider_id] + "/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-        body: JSON.stringify({
-          model: selectedModel.model_id,
-          temperature: 0.1,
-          max_tokens: 1000,
-          response_format: { type: "json_object" },
-          messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
-        }),
-        signal: AbortSignal.timeout(30000),
+    let provider: (typeof credentials)[number] | null = null;
+    let selectedModel: RegistryModel | null = null;
+    let evaluation: ReturnType<typeof parseEvaluation> | null = null;
+    let actualTokens = 0;
+
+    // Attempt the curated primary and fallback in order. Any reservation is settled
+    // before moving on, so a failed upstream request cannot strand reserved quota.
+    for (const modelCandidate of candidates) {
+      const credential = credentials.find((item) =>
+        item.provider_id === modelCandidate.model.provider_id &&
+        item.free_tier_confirmed === true &&
+        item.api_protocol === "openai_compatible" &&
+        Boolean(item.encrypted_api_key)
+      );
+      if (!credential || !providerBaseUrls[modelCandidate.model.provider_id]) continue;
+
+      const caps = [
+        credential.daily_request_cap,
+        credential.daily_token_cap,
+        credential.requests_per_minute_cap,
+        credential.input_tokens_per_minute_cap,
+      ].map(Number);
+      if (!caps.every((n) => Number.isSafeInteger(n) && n > 0) ||
+          RESERVED_TOKENS > caps[1] || RESERVED_TOKENS > caps[3]) {
+        lastFailure = "AI_PROVIDER_LIMITS_INVALID";
+        continue;
+      }
+
+      let apiKey = "";
+      try { apiKey = await decryptSecret(credential.encrypted_api_key, root); }
+      catch {
+        lastFailure = "PROVIDER_CREDENTIAL_DECRYPT_FAILED";
+        continue;
+      }
+
+      const { data: reserved, error: reserveError } = await db.rpc("reserve_ai_provider_request", {
+        p_provider: credential.provider_id,
+        p_daily_request_cap: caps[0],
+        p_daily_token_cap: caps[1],
+        p_minute_request_cap: caps[2],
+        p_minute_token_cap: caps[3],
+        p_reserved_tokens: RESERVED_TOKENS,
       });
-    } catch {
-      await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
-      return json({ error: "AI provider could not be reached.", code: "AI_PROVIDER_NETWORK_ERROR" }, 502);
-    }
-    if (!upstream.ok) {
-      await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
-      return json({ error: "AI provider request failed.", code: upstream.status === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_UPSTREAM_ERROR" }, upstream.status === 429 ? 429 : 502);
-    }
-    const payload = await upstream.json().catch(() => null) as Record<string, unknown> | null;
-    const choices = Array.isArray(payload?.choices) ? payload.choices as Array<Record<string, unknown>> : [];
-    const message = choices[0]?.message as Record<string, unknown> | undefined;
-    const raw = typeof message?.content === "string" ? message.content : "";
-    if (!raw.trim()) {
-      await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
-      return json({ error: "AI provider returned an empty response.", code: "AI_PROVIDER_EMPTY_RESPONSE" }, 502);
+      if (reserveError || reserved !== true) {
+        lastFailure = "AI_PROVIDER_QUOTA_EXHAUSTED";
+        continue;
+      }
+
+      let upstream: Response;
+      try {
+        upstream = await fetch(providerBaseUrls[modelCandidate.model.provider_id] + "/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+          body: JSON.stringify({
+            model: modelCandidate.model.model_id,
+            temperature: 0.1,
+            max_tokens: 1000,
+            response_format: { type: "json_object" },
+            messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
+          }),
+          signal: AbortSignal.timeout(30000),
+        });
+      } catch {
+        await db.rpc("settle_ai_provider_request", {
+          p_provider: credential.provider_id,
+          p_usage_date: new Date().toISOString().slice(0, 10),
+          p_reserved_tokens: RESERVED_TOKENS,
+          p_actual_tokens: 0,
+        });
+        lastFailure = "AI_PROVIDER_NETWORK_ERROR";
+        continue;
+      }
+
+      if (!upstream.ok) {
+        await db.rpc("settle_ai_provider_request", {
+          p_provider: credential.provider_id,
+          p_usage_date: new Date().toISOString().slice(0, 10),
+          p_reserved_tokens: RESERVED_TOKENS,
+          p_actual_tokens: 0,
+        });
+        lastFailure = upstream.status === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_UPSTREAM_ERROR";
+        continue;
+      }
+
+      const payload = await upstream.json().catch(() => null) as Record<string, unknown> | null;
+      const choices = Array.isArray(payload?.choices) ? payload.choices as Array<Record<string, unknown>> : [];
+      const message = choices[0]?.message as Record<string, unknown> | undefined;
+      const raw = typeof message?.content === "string" ? message.content : "";
+      if (!raw.trim()) {
+        await db.rpc("settle_ai_provider_request", {
+          p_provider: credential.provider_id,
+          p_usage_date: new Date().toISOString().slice(0, 10),
+          p_reserved_tokens: RESERVED_TOKENS,
+          p_actual_tokens: 0,
+        });
+        lastFailure = "AI_PROVIDER_EMPTY_RESPONSE";
+        continue;
+      }
+
+      try {
+        evaluation = parseEvaluation(raw);
+      } catch {
+        await db.rpc("settle_ai_provider_request", {
+          p_provider: credential.provider_id,
+          p_usage_date: new Date().toISOString().slice(0, 10),
+          p_reserved_tokens: RESERVED_TOKENS,
+          p_actual_tokens: 0,
+        });
+        lastFailure = "AI_OUTPUT_INVALID";
+        continue;
+      }
+
+      const usage = payload?.usage as Record<string, unknown> | undefined;
+      actualTokens = Math.max(
+        0,
+        Math.min(10000000, Number(usage?.prompt_tokens ?? 0) + Number(usage?.completion_tokens ?? 0)),
+      );
+      await db.rpc("settle_ai_provider_request", {
+        p_provider: credential.provider_id,
+        p_usage_date: new Date().toISOString().slice(0, 10),
+        p_reserved_tokens: RESERVED_TOKENS,
+        p_actual_tokens: actualTokens || RESERVED_TOKENS,
+      });
+      provider = credential;
+      selectedModel = modelCandidate.model;
+      break;
     }
 
-    let evaluation;
-    try { evaluation = parseEvaluation(raw); }
-    catch (error) {
-      await db.rpc("settle_ai_provider_request", { p_provider: provider.provider_id, p_usage_date: new Date().toISOString().slice(0, 10), p_reserved_tokens: RESERVED_TOKENS, p_actual_tokens: 0 });
-      return json({ error: "AI output failed validation; no qualification was saved.", code: error instanceof Error ? error.message : "AI_OUTPUT_INVALID" }, 502);
+    if (!evaluation || !provider || !selectedModel) {
+      const status = lastFailure === "AI_PROVIDER_QUOTA_EXHAUSTED" || lastFailure === "AI_PROVIDER_RATE_LIMITED"
+        ? 429
+        : lastFailure === "AI_PROVIDER_NOT_READY" || lastFailure === "AI_PROVIDER_LIMITS_INVALID"
+        ? 503
+        : 502;
+      return json({
+        error: "No configured free qualification model completed this analysis.",
+        code: lastFailure,
+      }, status);
     }
     const fitScore = evaluation.fit.score;
     const legitimacyStatus = evaluation.legitimacy.status;
@@ -320,15 +382,6 @@ Deno.serve(async (req: Request) => {
       : fitScore < 45 ? "not_a_match"
       : fitScore >= 70 && legitimacyStatus === "likely_legitimate" ? "qualified"
       : "needs_review";
-    const usage = payload?.usage as Record<string, unknown> | undefined;
-    const actualTokens = Math.max(0, Math.min(10000000, Number(usage?.prompt_tokens ?? 0) + Number(usage?.completion_tokens ?? 0)));
-    await db.rpc("settle_ai_provider_request", {
-      p_provider: provider.provider_id,
-      p_usage_date: new Date().toISOString().slice(0, 10),
-      p_reserved_tokens: RESERVED_TOKENS,
-      p_actual_tokens: actualTokens || RESERVED_TOKENS,
-    });
-
     const aiEvaluation = {
       prompt_version: PROMPT_VERSION,
       provider: provider.provider_id,
