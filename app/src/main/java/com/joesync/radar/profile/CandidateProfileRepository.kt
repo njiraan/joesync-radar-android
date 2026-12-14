@@ -66,7 +66,7 @@ class CandidateProfileRepository {
 
         return ProfileSnapshot(
             profile = candidate?.toCandidateProfile() ?: CandidateProfile(),
-            explicit = intelligence?.get("explicit_preferences") as? JsonObject
+            explicit = (intelligence?.get("explicit_preferences") as? JsonObject)
                 ?.toJobPreferences()
                 ?: intelligence?.toJobPreferencesFromColumns()
                 ?: JobPreferences(),
