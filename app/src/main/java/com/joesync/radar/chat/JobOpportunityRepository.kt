@@ -320,8 +320,7 @@ private fun JsonObject.toQualificationEvidenceOrNull(): QualificationEvidence? {
         legitimacySummary = legitimacy?.stringValue("summary"),
         redFlags = legitimacy?.stringList("red_flags").orEmpty(),
         positiveSignals = legitimacy?.stringList("positive_signals").orEmpty(),
-        limitations = legitimacy?.stringList("limitations").orEmpty()
-            .ifEmpty { stringList("limitations") },
+        limitations = (legitimacy?.stringList("limitations").orEmpty() + stringList("limitations")).distinct(),
         overallSummary = stringValue("overall_summary"),
         model = stringValue("model"),
         provider = stringValue("provider")
