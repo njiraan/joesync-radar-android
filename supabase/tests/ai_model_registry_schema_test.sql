@@ -60,6 +60,21 @@ BEGIN
   END;
 
   BEGIN
+    INSERT INTO public.ai_model_catalog (
+      provider_id, model_id, display_name, api_protocol, capabilities,
+      input_price_per_million, output_price_per_million, free_verified,
+      pricing_evidence_url, verified_at, verification_expires_at
+    ) VALUES (
+      'gemini', 'test-unknown-price-model', 'Invalid Unknown Price Model', 'openai_compatible',
+      ARRAY['text_generation'], NULL, 0, true,
+      'https://provider.example/pricing', now(), now() + interval '1 day'
+    );
+    RAISE EXCEPTION 'Model with unknown price was incorrectly accepted as free_verified';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
     INSERT INTO public.ai_agent_model_routes (task_key, is_active)
     VALUES ('unknown_speciality', false);
     RAISE EXCEPTION 'Unknown task key was accepted';
