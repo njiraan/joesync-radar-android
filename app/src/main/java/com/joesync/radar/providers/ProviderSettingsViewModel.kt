@@ -3,6 +3,7 @@ package com.joesync.radar.providers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,13 +29,20 @@ class ProviderSettingsViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ProviderSettingsUiState())
     val uiState = _uiState.asStateFlow()
+    private var loadJob: Job? = null
+    private var actionJob: Job? = null
 
     fun clearSession() {
+        loadJob?.cancel()
+        actionJob?.cancel()
+        loadJob = null
+        actionJob = null
         _uiState.value = ProviderSettingsUiState()
     }
 
     fun load(preserveMessage: Boolean = false) {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null, message = if (preserveMessage) _uiState.value.message else null)
             try {
                 val snapshot = withContext(Dispatchers.IO) { repository.load() }
@@ -68,7 +76,8 @@ class ProviderSettingsViewModel(
     }
 
     private fun perform(progress: String, action: suspend () -> String) {
-        viewModelScope.launch {
+        actionJob?.cancel()
+        actionJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isWorking = true, message = progress, error = null)
             try {
                 val message = withContext(Dispatchers.IO) { action() }
