@@ -1,9 +1,9 @@
 # JoeSync Radar AI Model Registry
 
-Status: Phase 5 implementation in progress. The pure selector and ordered fallback
-candidates are implemented, and the job-assistant Edge Function now reads the
-registry and fails closed if it is unavailable. The database migration is committed
-but has not been applied to the hosted Supabase project.
+Status: Phase 5 implementation in progress. The pure selector, ordered fallback
+candidates, job-assistant runtime integration, and Clerk-authenticated read-only
+catalogue endpoint are implemented. The database migration is committed and tested
+in CI but has not been applied to the hosted Supabase project.
 
 ## Product rule: cloud-only and free-only
 
@@ -78,8 +78,11 @@ Both tables contain public catalogue metadata, never credentials.
   writer.
 - Do not add provider API keys, encrypted provider secrets, workspace IDs, or
   usage records to these global catalogue tables.
-- The app should read the catalogue through a Clerk-authenticated Edge Function
-  that returns sanitized model metadata. Provider credentials remain in the
+- The app reads the catalogue through `GET /functions/v1/ai-model-catalog`, using
+  the user's Clerk session as a Bearer token. The function verifies the Clerk JWT
+  against Clerk JWKS, resolves the user's app account and workspace membership,
+  then returns only active, current, evidence-backed zero-cost models from
+  providers configured in that workspace. Provider credentials remain in the
   existing server-only `workspace_provider_credentials` table.
 
 Supabase's 2026 Data API changes mean newly created public tables are not
@@ -107,6 +110,25 @@ boundary. Database metadata alone is not a billing guarantee: provider account
 quotas, endpoint pricing and usage limits must be checked before activation.
 Never silently retry with a paid model.
 
+## Catalogue endpoint
+
+`supabase/functions/ai-model-catalog/index.ts` is a read-only GET endpoint.
+It returns sanitized model metadata, active routes with eligible model IDs,
+configured provider identifiers, and an explicit zero-cost/cloud-only policy.
+It does not return provider credentials, encrypted keys, workspace identifiers,
+or user identifiers. Responses use `Cache-Control: no-store`.
+
+The function uses the same Clerk issuer, JWKS, authorized-party, session and
+claim checks as the existing Clerk-authenticated backend. Its
+`verify_jwt = false` setting is paired with in-function Clerk verification;
+the endpoint is not public. The function uses the service role only after
+verifying the caller and resolving the caller's workspace. Direct Data API
+access to the registry remains denied.
+
+The pure projection in `_shared/model-catalog-response.ts` is covered by tests
+for expired/paid/unconfigured models, inactive routes, and credential-field
+non-disclosure. CI type-checks the Edge Function.
+
 ## Evaluation before activation
 
 Maintain task-specific held-out fixtures and record measured quality, structured
@@ -119,13 +141,12 @@ not transcription models.
 
 1. Implement and test the pure free-only selector and ordered fallback candidates (done in this change).
 2. Add the Supabase migration and RLS grants.
-3. Add a read-only, Clerk-authenticated catalogue endpoint.
+3. Add a read-only, Clerk-authenticated catalogue endpoint (implemented; CI verification pending).
 4. Add a server-side provider catalogue synchronizer with source URLs and
    verification expiry.
 5. Add model evaluation fixtures for each speciality.
-6. Connect the existing job assistant to task routing and provider-specific
-   adapters. Keep this separate from catalogue discovery. The live endpoint still
-   selects a single credential today; this integration is not complete.
+6. Complete provider-specific adapters and verify quota-aware fallback, including
+   an audio-specific speech-to-text adapter.
 7. Add Settings UI only after the backend contract is stable.
 
 No production schema changes, Edge Function deployment, paid inference, or paid
