@@ -33,9 +33,9 @@ class ProviderSettingsViewModel(
         _uiState.value = ProviderSettingsUiState()
     }
 
-    fun load() {
+    fun load(preserveMessage: Boolean = false) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null, message = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, message = if (preserveMessage) _uiState.value.message else null)
             try {
                 val snapshot = withContext(Dispatchers.IO) { repository.load() }
                 _uiState.value = _uiState.value.copy(
@@ -73,7 +73,7 @@ class ProviderSettingsViewModel(
             try {
                 val message = withContext(Dispatchers.IO) { action() }
                 _uiState.value = _uiState.value.copy(isWorking = false, message = message)
-                load()
+                load(preserveMessage = true)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
