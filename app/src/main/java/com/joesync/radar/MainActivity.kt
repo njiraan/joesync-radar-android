@@ -74,6 +74,11 @@ import com.joesync.radar.queries.NewSearchQuery
 import com.joesync.radar.providers.ProviderSettingsPanel
 import com.joesync.radar.providers.ProviderSettingsViewModel
 import com.joesync.radar.providers.ProviderSettingsUiState
+import com.joesync.radar.profile.CandidateProfile
+import com.joesync.radar.profile.JobPreferences
+import com.joesync.radar.profile.CandidateProfileUiState
+import com.joesync.radar.profile.CandidateProfilePanel
+import com.joesync.radar.profile.CandidateProfileViewModel
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 
 class MainActivity : ComponentActivity() {
@@ -86,6 +91,7 @@ class MainActivity : ComponentActivity() {
     private val applicationDraftsViewModel: ApplicationDraftsViewModel by viewModels()
     private val queryLibraryViewModel: QueryLibraryViewModel by viewModels()
     private val providerSettingsViewModel: ProviderSettingsViewModel by viewModels()
+    private val candidateProfileViewModel: CandidateProfileViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,6 +107,7 @@ class MainActivity : ComponentActivity() {
             val applicationDraftsState by applicationDraftsViewModel.uiState.collectAsStateWithLifecycle()
             val queryLibraryState by queryLibraryViewModel.uiState.collectAsStateWithLifecycle()
             val providerSettingsState by providerSettingsViewModel.uiState.collectAsStateWithLifecycle()
+            val candidateProfileState by candidateProfileViewModel.uiState.collectAsStateWithLifecycle()
             var selectedSavedJob by remember { mutableStateOf<com.joesync.radar.chat.SavedJobOpportunity?>(null) }
             var activePage by rememberSaveable { mutableStateOf("chat") }
             var activeSessionUserId by remember { mutableStateOf<String?>(null) }
@@ -120,6 +127,7 @@ class MainActivity : ComponentActivity() {
                 applicationDraftsViewModel.clearSession()
                 queryLibraryViewModel.clearSession()
                 providerSettingsViewModel.clearSession()
+                candidateProfileViewModel.clearSession()
                 selectedSavedJob = null
                 activePage = "chat"
                 activeSessionUserId = state.userId
@@ -142,6 +150,7 @@ class MainActivity : ComponentActivity() {
                 if (state.userId != null && activePage == "saved") savedJobsViewModel.load()
                 if (state.userId != null && activePage == "drafts") selectedSavedJob?.let(applicationDraftsViewModel::load)
                 if (state.userId != null && activePage == "queries") queryLibraryViewModel.load()
+                if (state.userId != null && activePage == "profile") candidateProfileViewModel.load()
             }
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
@@ -155,6 +164,7 @@ class MainActivity : ComponentActivity() {
                     applicationDraftsState = applicationDraftsState,
                     queryLibraryState = queryLibraryState,
                     providerSettingsState = providerSettingsState,
+                    candidateProfileState = candidateProfileState,
                     selectedSavedJob = selectedSavedJob,
                     activePage = activePage,
                     darkMode = darkMode,
@@ -170,6 +180,12 @@ class MainActivity : ComponentActivity() {
                     onOpenDashboard = { activePage = "dashboard" },
                     onOpenQueryLibrary = { activePage = "queries" },
                     onOpenProviderSettings = { activePage = "providers" },
+                    onOpenCandidateProfile = { activePage = "profile" },
+                    onRefreshCandidateProfile = candidateProfileViewModel::load,
+                    onUpdateCandidateProfile = candidateProfileViewModel::updateProfile,
+                    onUpdateExplicitPreferences = candidateProfileViewModel::updatePreferences,
+                    onSaveCandidateProfile = candidateProfileViewModel::save,
+                    onResetLearnedPreferences = candidateProfileViewModel::resetLearnedPreferences,
                     onRefreshProviderSettings = providerSettingsViewModel::load,
                     onTestProviderKey = providerSettingsViewModel::test,
                     onSaveProviderKey = providerSettingsViewModel::save,
@@ -223,6 +239,7 @@ internal fun JoeSyncRadarRoot(
     applicationDraftsState: ApplicationDraftsUiState,
     queryLibraryState: QueryLibraryUiState,
     providerSettingsState: ProviderSettingsUiState,
+    candidateProfileState: CandidateProfileUiState,
     selectedSavedJob: com.joesync.radar.chat.SavedJobOpportunity?,
     activePage: String,
     darkMode: Boolean,
@@ -242,6 +259,12 @@ internal fun JoeSyncRadarRoot(
     onTestProviderKey: (String, String) -> Unit,
     onSaveProviderKey: (String, String, String) -> Unit,
     onDisableProvider: (String) -> Unit,
+    onOpenCandidateProfile: () -> Unit,
+    onRefreshCandidateProfile: () -> Unit,
+    onUpdateCandidateProfile: (CandidateProfile) -> Unit,
+    onUpdateExplicitPreferences: (JobPreferences) -> Unit,
+    onSaveCandidateProfile: () -> Unit,
+    onResetLearnedPreferences: () -> Unit,
     onBackFromQueryLibrary: () -> Unit,
     onRefreshQueryLibrary: () -> Unit,
     onCreateQuery: (NewSearchQuery) -> Unit,
@@ -346,6 +369,15 @@ internal fun JoeSyncRadarRoot(
                     onSetActive = onSetQueryActive,
                     onDelete = onDeleteQuery
                 )
+                state.signedIn && onboardingState.completed && activePage == "profile" -> CandidateProfilePanel(
+                    state = candidateProfileState,
+                    onBack = onOpenDashboard,
+                    onRefresh = onRefreshCandidateProfile,
+                    onProfileChange = onUpdateCandidateProfile,
+                    onPreferencesChange = onUpdateExplicitPreferences,
+                    onSave = onSaveCandidateProfile,
+                    onResetLearning = onResetLearnedPreferences
+                )
                 state.signedIn && onboardingState.completed && activePage == "providers" -> ProviderSettingsPanel(
                     state = providerSettingsState,
                     onRefresh = onRefreshProviderSettings,
@@ -367,7 +399,8 @@ internal fun JoeSyncRadarRoot(
                     onOpenChat = onOpenChat,
                     onOpenSources = onOpenSources,
                     onOpenQueries = onOpenQueryLibrary,
-                    onOpenProviderSettings = onOpenProviderSettings
+                    onOpenProviderSettings = onOpenProviderSettings,
+                    onOpenCandidateProfile = onOpenCandidateProfile
                 )
                 state.signedIn -> WorkspaceOnboardingPanel(
                     state = onboardingState,
