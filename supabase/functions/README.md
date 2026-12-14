@@ -55,3 +55,31 @@ Before changing or deploying any function:
 4. Deploy only after explicit approval and verify the live function afterward.
 
 Never commit Supabase service-role keys, Clerk secret keys, Apify tokens, provider API keys, or decrypted credentials.
+
+
+## provider-credentials
+
+Authenticated workspace-level management for supported OpenAI-compatible AI provider credentials.
+
+### Client contract
+
+- `GET /functions/v1/provider-credentials` returns supported providers and a sanitized list of configured credentials. It never returns ciphertext or plaintext API keys; `has_key` is a boolean only.
+- `POST` with `{ "action": "test", "provider_id": "...", "api_key": "..." }` validates the key by requesting the provider's `/models` endpoint. It does not run inference and does not persist the key.
+- `POST` with `{ "action": "save", "provider_id": "...", "api_key": "...", "display_name": "..." }` validates and encrypts the key before upserting it for the authenticated user's private workspace.
+- `POST` with `{ "action": "disable", "provider_id": "..." }` disables that provider for the workspace without returning or deleting its key.
+
+Supported provider IDs are `groq`, `gemini`, `openrouter`, and `ollama_cloud`. Provider base URLs are fixed server-side; clients cannot supply a URL, which prevents arbitrary outbound requests/SSRF.
+
+### Free-tier safeguards
+
+A valid API key is not, by itself, proof of free inference. Saving only enables the credential for AI routing when the provider's available-model response intersects an active, unexpired, evidence-backed catalogue entry with zero input/output price and an available free quota. If the registry is missing, stale, or has no matching model, the key is still stored encrypted but remains disabled and `free_tier_confirmed=false`. The function never accepts a client-supplied free-tier flag or quota limits.
+
+### Security boundary
+
+- Clerk session JWT is verified server-side using the shared Clerk verifier.
+- Workspace membership is resolved from the verified Clerk identity; no user/workspace identifier is accepted from the client.
+- Provider keys are encrypted with AES-GCM using the same versioned vault derivation used by the qualification function. Configure `CREDENTIAL_VAULT_ENCRYPTION_KEY` as a dedicated high-entropy Supabase Function secret and keep it stable across all functions that decrypt credentials. The existing qualification function retains its legacy service-role-key fallback for compatibility; migrate to the dedicated secret before rotating either key.
+- Provider keys and upstream response bodies are never logged or returned.
+- The function must be deployed with `verify_jwt=false` when using Clerk session tokens, because it performs its own Clerk verification. Do not deploy without reviewing the live baseline and obtaining approval.
+
+The credential-management function is source-only until explicitly approved for deployment. Its CI type-check is included in `.github/workflows/android-ci.yml`.
