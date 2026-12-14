@@ -1,5 +1,6 @@
 import {
   isVerifiedFreeModel,
+  selectFreeModelCandidatesForTask,
   selectFreeModelForTask,
   type RegistryModel,
 } from "./model-registry.ts";
@@ -101,4 +102,34 @@ Deno.test("does not route through a disabled specialist route", () => {
     now,
   });
   if (result !== null) throw new Error("Disabled agent route was selected");
+});
+
+
+Deno.test("returns primary then fallback so quota exhaustion can fail over without paid inference", () => {
+  const primary = model({ id: "primary" });
+  const fallback = model({ id: "fallback", provider_id: "openrouter", model_id: "router-free-candidate" });
+  const candidates = selectFreeModelCandidatesForTask({
+    task: "cv_application",
+    route: { task_key: "cv_application", primary_model_id: primary.id, fallback_model_id: fallback.id, is_active: true },
+    models: [primary, fallback],
+    configuredProviders: new Set(["gemini", "openrouter"]),
+    now,
+  });
+  if (candidates.length !== 2 || candidates[0].route !== "primary" || candidates[1].route !== "fallback") {
+    throw new Error("Expected ordered primary and fallback candidates");
+  }
+});
+
+Deno.test("does not return the same model twice when primary and fallback IDs match", () => {
+  const primary = model({ id: "same" });
+  const candidates = selectFreeModelCandidatesForTask({
+    task: "cv_application",
+    route: { task_key: "cv_application", primary_model_id: primary.id, fallback_model_id: primary.id, is_active: true },
+    models: [primary],
+    configuredProviders: new Set(["gemini"]),
+    now,
+  });
+  if (candidates.length !== 1 || candidates[0].route !== "primary") {
+    throw new Error("Duplicate model route must be removed");
+  }
 });
