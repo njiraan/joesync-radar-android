@@ -38,7 +38,9 @@ CREATE TABLE public.ai_model_catalog (
       input_price_per_million IS NOT NULL
       AND output_price_per_million IS NOT NULL
       AND input_price_per_million = 0
+      AND output_price_per_million IS NOT NULL
       AND output_price_per_million = 0
+      AND pricing_evidence_url IS NOT NULL
       AND pricing_evidence_url LIKE 'https://%'
       AND verified_at IS NOT NULL
       AND verification_expires_at IS NOT NULL
@@ -48,6 +50,7 @@ CREATE TABLE public.ai_model_catalog (
     NOT is_active OR (
       free_verified
       AND input_price_per_million = 0
+      AND output_price_per_million IS NOT NULL
       AND output_price_per_million = 0
     )
   ),
