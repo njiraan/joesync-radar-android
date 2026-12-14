@@ -214,6 +214,23 @@ internal val SAVED_JOB_STAGES = setOf(
 
 internal fun isValidSavedJobStage(stage: String): Boolean = stage in SAVED_JOB_STAGES
 
+data class QualificationEvidence(
+    val fitConfidence: Double?,
+    val locationEligibility: String?,
+    val fitSummary: String?,
+    val strengths: List<String>,
+    val gaps: List<String>,
+    val fitReasons: List<String>,
+    val legitimacyConfidence: Double?,
+    val legitimacySummary: String?,
+    val redFlags: List<String>,
+    val positiveSignals: List<String>,
+    val limitations: List<String>,
+    val overallSummary: String?,
+    val model: String?,
+    val provider: String?
+)
+
 data class JobOpportunity(
     val id: String,
     val workspaceId: String,
@@ -233,7 +250,8 @@ data class JobOpportunity(
     val legitimacyReasons: List<String>,
     val candidateMatchScore: Double?,
     val matchReasons: List<String>,
-    val qualificationStatus: String
+    val qualificationStatus: String,
+    val qualificationEvidence: QualificationEvidence?
 )
 
 internal fun JsonObject.toJobOpportunityOrNull(): JobOpportunity? {
@@ -272,12 +290,48 @@ internal fun JsonObject.toJobOpportunityOrNull(): JobOpportunity? {
         legitimacyReasons = stringList("legitimacy_reasons"),
         candidateMatchScore = stringValue("candidate_match_score")?.toDoubleOrNull(),
         matchReasons = stringList("match_reasons"),
-        qualificationStatus = stringValue("qualification_status") ?: "pending"
+        qualificationStatus = stringValue("qualification_status") ?: "pending",
+        qualificationEvidence = objectValue("ai_evaluation")?.toQualificationEvidenceOrNull()
     )
 }
 
 private fun JsonObject.stringValue(key: String): String? =
     this[key]?.jsonPrimitive?.contentOrNull
+
+private fun JsonObject.stringList(key: String): List<String> =
+    (this[key] as? JsonArray)?.mapNotNull { item ->
+        (item as? kotlinx.serialization.json.JsonPrimitive)
+            ?.contentOrNull?.takeIf(String::isNotBlank)
+    }.orEmpty()
+
+
+private fun JsonObject.toQualificationEvidenceOrNull(): QualificationEvidence? {
+    val fit = objectValue("candidate_fit")
+    val legitimacy = objectValue("listing_legitimacy")
+    if (fit == null && legitimacy == null) return null
+    return QualificationEvidence(
+        fitConfidence = fit?.doubleValue("confidence"),
+        locationEligibility = fit?.stringValue("location_eligibility"),
+        fitSummary = fit?.stringValue("summary"),
+        strengths = fit?.stringList("strengths").orEmpty(),
+        gaps = fit?.stringList("gaps").orEmpty(),
+        fitReasons = fit?.stringList("reasons").orEmpty(),
+        legitimacyConfidence = legitimacy?.doubleValue("confidence"),
+        legitimacySummary = legitimacy?.stringValue("summary"),
+        redFlags = legitimacy?.stringList("red_flags").orEmpty(),
+        positiveSignals = legitimacy?.stringList("positive_signals").orEmpty(),
+        limitations = legitimacy?.stringList("limitations").orEmpty()
+            .ifEmpty { stringList("limitations") },
+        overallSummary = stringValue("overall_summary"),
+        model = stringValue("model"),
+        provider = stringValue("provider")
+    )
+}
+
+private fun JsonObject.objectValue(key: String): JsonObject? = this[key] as? JsonObject
+
+private fun JsonObject.doubleValue(key: String): Double? =
+    this[key]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
 
 private fun JsonObject.stringList(key: String): List<String> =
     (this[key] as? JsonArray)?.mapNotNull { item ->
