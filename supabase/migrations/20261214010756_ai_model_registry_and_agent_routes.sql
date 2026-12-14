@@ -35,7 +35,9 @@ CREATE TABLE public.ai_model_catalog (
   ),
   CONSTRAINT ai_model_catalog_free_evidence CHECK (
     NOT free_verified OR (
-      input_price_per_million = 0
+      input_price_per_million IS NOT NULL
+      AND output_price_per_million IS NOT NULL
+      AND input_price_per_million = 0
       AND output_price_per_million = 0
       AND pricing_evidence_url LIKE 'https://%'
       AND verified_at IS NOT NULL
