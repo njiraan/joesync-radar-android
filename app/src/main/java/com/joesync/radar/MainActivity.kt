@@ -71,6 +71,9 @@ import com.joesync.radar.queries.QueryLibraryPanel
 import com.joesync.radar.queries.QueryLibraryUiState
 import com.joesync.radar.queries.QueryLibraryViewModel
 import com.joesync.radar.queries.NewSearchQuery
+import com.joesync.radar.providers.ProviderSettingsPanel
+import com.joesync.radar.providers.ProviderSettingsViewModel
+import com.joesync.radar.providers.ProviderSettingsUiState
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 
 class MainActivity : ComponentActivity() {
@@ -82,6 +85,7 @@ class MainActivity : ComponentActivity() {
     private val savedJobsViewModel: SavedJobsViewModel by viewModels()
     private val applicationDraftsViewModel: ApplicationDraftsViewModel by viewModels()
     private val queryLibraryViewModel: QueryLibraryViewModel by viewModels()
+    private val providerSettingsViewModel: ProviderSettingsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,6 +100,7 @@ class MainActivity : ComponentActivity() {
             val savedJobsState by savedJobsViewModel.uiState.collectAsStateWithLifecycle()
             val applicationDraftsState by applicationDraftsViewModel.uiState.collectAsStateWithLifecycle()
             val queryLibraryState by queryLibraryViewModel.uiState.collectAsStateWithLifecycle()
+            val providerSettingsState by providerSettingsViewModel.uiState.collectAsStateWithLifecycle()
             var selectedSavedJob by remember { mutableStateOf<com.joesync.radar.chat.SavedJobOpportunity?>(null) }
             var activePage by rememberSaveable { mutableStateOf("chat") }
             var activeSessionUserId by remember { mutableStateOf<String?>(null) }
@@ -114,6 +119,7 @@ class MainActivity : ComponentActivity() {
                 savedJobsViewModel.clearSession()
                 applicationDraftsViewModel.clearSession()
                 queryLibraryViewModel.clearSession()
+                providerSettingsViewModel.clearSession()
                 selectedSavedJob = null
                 activePage = "chat"
                 activeSessionUserId = state.userId
@@ -148,6 +154,7 @@ class MainActivity : ComponentActivity() {
                     savedJobsState = savedJobsState,
                     applicationDraftsState = applicationDraftsState,
                     queryLibraryState = queryLibraryState,
+                    providerSettingsState = providerSettingsState,
                     selectedSavedJob = selectedSavedJob,
                     activePage = activePage,
                     darkMode = darkMode,
@@ -162,6 +169,11 @@ class MainActivity : ComponentActivity() {
                     onRefreshDashboard = dashboardViewModel::refresh,
                     onOpenDashboard = { activePage = "dashboard" },
                     onOpenQueryLibrary = { activePage = "queries" },
+                    onOpenProviderSettings = { activePage = "providers" },
+                    onRefreshProviderSettings = providerSettingsViewModel::load,
+                    onTestProviderKey = providerSettingsViewModel::test,
+                    onSaveProviderKey = providerSettingsViewModel::save,
+                    onDisableProvider = providerSettingsViewModel::disable,
                     onBackFromQueryLibrary = { activePage = "dashboard" },
                     onRefreshQueryLibrary = queryLibraryViewModel::load,
                     onCreateQuery = queryLibraryViewModel::create,
@@ -210,6 +222,7 @@ internal fun JoeSyncRadarRoot(
     savedJobsState: SavedJobsUiState,
     applicationDraftsState: ApplicationDraftsUiState,
     queryLibraryState: QueryLibraryUiState,
+    providerSettingsState: ProviderSettingsUiState,
     selectedSavedJob: com.joesync.radar.chat.SavedJobOpportunity?,
     activePage: String,
     darkMode: Boolean,
@@ -224,6 +237,11 @@ internal fun JoeSyncRadarRoot(
     onRefreshDashboard: () -> Unit,
     onOpenDashboard: () -> Unit,
     onOpenQueryLibrary: () -> Unit,
+    onOpenProviderSettings: () -> Unit,
+    onRefreshProviderSettings: () -> Unit,
+    onTestProviderKey: (String, String) -> Unit,
+    onSaveProviderKey: (String, String, String) -> Unit,
+    onDisableProvider: (String) -> Unit,
     onBackFromQueryLibrary: () -> Unit,
     onRefreshQueryLibrary: () -> Unit,
     onCreateQuery: (NewSearchQuery) -> Unit,
@@ -328,6 +346,14 @@ internal fun JoeSyncRadarRoot(
                     onSetActive = onSetQueryActive,
                     onDelete = onDeleteQuery
                 )
+                state.signedIn && onboardingState.completed && activePage == "providers" -> ProviderSettingsPanel(
+                    state = providerSettingsState,
+                    onRefresh = onRefreshProviderSettings,
+                    onTest = onTestProviderKey,
+                    onSave = onSaveProviderKey,
+                    onDisable = onDisableProvider,
+                    onBack = onOpenDashboard
+                )
                 state.signedIn && onboardingState.completed && activePage == "sources" -> SourcesPanel(
                     state = sourcesState,
                     onRefresh = onRefreshSources,
@@ -340,7 +366,8 @@ internal fun JoeSyncRadarRoot(
                     onSignOut = onSignOut,
                     onOpenChat = onOpenChat,
                     onOpenSources = onOpenSources,
-                    onOpenQueries = onOpenQueryLibrary
+                    onOpenQueries = onOpenQueryLibrary,
+                    onOpenProviderSettings = onOpenProviderSettings
                 )
                 state.signedIn -> WorkspaceOnboardingPanel(
                     state = onboardingState,
