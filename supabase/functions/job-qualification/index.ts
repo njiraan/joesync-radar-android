@@ -150,7 +150,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "No verified zero-cost model is configured for job qualification.", code: "AI_NO_VERIFIED_FREE_MODEL_AVAILABLE" }, 503);
     }
 
-    const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY") || serviceKey;
+    const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY");
     let lastFailure = "AI_PROVIDER_NOT_READY";
 
     const candidate = (candidateResult.data ?? {}) as Record<string, unknown>;
