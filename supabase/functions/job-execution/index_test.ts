@@ -158,3 +158,23 @@ Deno.test("Indeed and LinkedIn preserve their actor-specific country formats", (
     throw new Error("LinkedIn should receive a country-name location array.");
   }
 });
+
+
+Deno.test("execution source inputs enforce excluded categories and keyword phrases", () => {
+  const actor = {
+    apify_actor_id: "example/remote-jobs",
+    input_config: {},
+    input_schema: {
+      fields: { keywords: { type: "string", required: true } },
+      fieldMapping: { keywordsField: "keywords" },
+    },
+  };
+  const result = buildInput(actor, {
+    keywords: ["remote virtual assistant", "commission-only sales roles", "data entry"],
+    job_categories: ["Virtual Assistant", "Commission-only sales"],
+    excluded_categories: ["commission-only sales"],
+  });
+  if (result.input.keywords !== "remote virtual assistant OR data entry") {
+    throw new Error("Execution must not pass excluded phrases into actor keyword input.");
+  }
+});

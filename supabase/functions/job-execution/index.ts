@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
+import { filterExcludedSearchTerms } from "../job-assistant/search-context.ts";
 
 const USER_ID = /^user_[A-Za-z0-9]+$/;
 const SESSION_ID = /^sess_[A-Za-z0-9]+$/;
@@ -93,8 +94,9 @@ export function buildInput(actor: Record<string,any>, plan: Record<string,any>, 
   const schema = actor.input_schema && typeof actor.input_schema === "object" ? actor.input_schema : {};
   const fields = schema.fields && typeof schema.fields === "object" ? schema.fields : {};
   const mapping = schema.fieldMapping && typeof schema.fieldMapping === "object" ? schema.fieldMapping : {};
-  const keywords = arr(plan.keywords,12);
-  const categories = arr(plan.job_categories,8);
+  const excluded = arr(plan.excluded_categories,20);
+  const keywords = filterExcludedSearchTerms(arr(plan.keywords,12), excluded);
+  const categories = filterExcludedSearchTerms(arr(plan.job_categories,8), excluded);
   // Category-only plans are valid search briefs too. Use categories as keyword
   // fallback for actors whose required input is a free-text keyword field.
   const searchTerms = keywords.length ? keywords : categories;
@@ -232,8 +234,9 @@ async function getApifyToken(db:any):Promise<{token:string,envName:string}> {
 async function validateSources(db:any,ctx:any,apifyToken:string,envName:string, options:{persist?:boolean;planOverride?:Record<string,any>} = {}) {
   const sessionPlan = ctx.session?.search_plan;
   const plan = options.planOverride ?? (sessionPlan && typeof sessionPlan === "object" ? sessionPlan : {});
-  const keywords = arr(plan.keywords,12);
-  const categories = arr(plan.job_categories,8);
+  const excluded = arr(plan.excluded_categories,20);
+  const keywords = filterExcludedSearchTerms(arr(plan.keywords,12), excluded);
+  const categories = filterExcludedSearchTerms(arr(plan.job_categories,8), excluded);
   const countries = arr(plan.countries,12).map((c:string)=>countryCode(c)||c.toUpperCase());
   if (!keywords.length && !categories.length) throw new Error("SEARCH_TERMS_REQUIRED");
   const {data:actors,error} = await db.from("apify_actor_registry")
