@@ -108,7 +108,11 @@ candidate must pass the same current zero-price and evidence checks. It rejects:
 Provider adapters must enforce the same free-only rule at the final request
 boundary. Database metadata alone is not a billing guarantee: provider account
 quotas, endpoint pricing and usage limits must be checked before activation.
-Never silently retry with a paid model.
+Never silently retry with a paid model. The job-qualification runtime attempts
+its eligible primary and fallback in route order, settling each reservation when
+an upstream request fails, returns an empty response, or produces invalid JSON.
+It stops only when a candidate returns a schema-valid evaluation or the curated
+free candidates are exhausted.
 
 ## Catalogue endpoint
 
