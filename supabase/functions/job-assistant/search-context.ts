@@ -112,6 +112,7 @@ function normalizedKey(value: string): string {
 export function normalizeJobSearchPlan(
   planInput: unknown,
   profile: ReturnType<typeof buildCandidateJobContext>,
+  currentRequest = "",
 ) {
   const plan = record(planInput);
   const preferences = profile.explicit_preferences;
@@ -128,10 +129,45 @@ export function normalizeJobSearchPlan(
 
   const countries = stringList(plan.countries);
   const arrangements = stringList(plan.work_arrangements);
-  const salaryMin = plan.salary_min ?? (preferences.salaryMin ? Number(preferences.salaryMin) : null);
-  const salaryMax = plan.salary_max ?? (preferences.salaryMax ? Number(preferences.salaryMax) : null);
-  const experienceLevel = boundedText(plan.experience_level, 40) ||
-    (preferences.experienceLevel !== "unspecified" ? preferences.experienceLevel : "");
+  const normalizedRequest = normalizedKey(currentRequest);
+  const requestNamesCountry = (code: string) => {
+    const name = new Intl.DisplayNames(["en"], { type: "region" }).of(code.toUpperCase()) ?? code;
+    const aliases: Record<string, string[]> = {
+      US: ["usa", "america", "united states"],
+      GB: ["uk", "britain", "united kingdom"],
+      NL: ["holland", "netherlands"],
+    };
+    return [name, ...(aliases[code.toUpperCase()] ?? [])]
+      .some((name) => normalizedRequest.includes(normalizedKey(name)));
+  };
+  const requestNamesWorkArrangement = /\\b(remote|hybrid|on[ -]?site|onsite|work from home|work remotely)\\b/i.test(currentRequest);
+  const requestedArrangement = /\\bhybrid\\b/i.test(currentRequest) ? ["hybrid"]
+    : /\\b(on[ -]?site|onsite)\\b/i.test(currentRequest) ? ["onsite"]
+    : /\\b(remote|work from home|work remotely)\\b/i.test(currentRequest) ? ["remote"] : [];
+  const hasCountryPreference = preferences.preferredCountries.length > 0;
+  const modelUsedGenericCountries = countries.length === DEFAULT_JOB_TARGET_COUNTRIES.length &&
+    countries.every((country, index) => country.toUpperCase() === DEFAULT_JOB_TARGET_COUNTRIES[index]);
+  const explicitlyRequestedPreferredCountry = preferences.preferredCountries.some(requestNamesCountry);
+  const resolvedCountries = hasCountryPreference && !explicitlyRequestedPreferredCountry &&
+    (!countries.length || modelUsedGenericCountries)
+    ? preferences.preferredCountries
+    : countries.length ? countries : DEFAULT_JOB_TARGET_COUNTRIES;
+  const resolvedArrangements = requestedArrangement.length
+    ? requestedArrangement
+    : preferences.workArrangements.length && (!arrangements.length ||
+      (arrangements.length === 1 && arrangements[0].toLowerCase() === "remote" &&
+       !preferences.workArrangements.some((value) => value.toLowerCase() === "remote") &&
+       !requestNamesWorkArrangement))
+      ? preferences.workArrangements
+      : arrangements.length ? arrangements : ["remote"];
+  const salaryMin = plan.salary_min === null || plan.salary_min === undefined || plan.salary_min === ""
+    ? (preferences.salaryMin ? Number(preferences.salaryMin) : null) : plan.salary_min;
+  const salaryMax = plan.salary_max === null || plan.salary_max === undefined || plan.salary_max === ""
+    ? (preferences.salaryMax ? Number(preferences.salaryMax) : null) : plan.salary_max;
+  const modelExperience = boundedText(plan.experience_level, 40);
+  const experienceLevel = !modelExperience || modelExperience === "unspecified"
+    ? (preferences.experienceLevel !== "unspecified" ? preferences.experienceLevel : "")
+    : modelExperience;
   const salaryCurrency = boundedText(plan.salary_currency, 3).toUpperCase() || preferences.salaryCurrency;
 
   return {
@@ -139,8 +175,8 @@ export function normalizeJobSearchPlan(
     job_categories: allowedCategories.length ? allowedCategories : (categories.length ? [] : preferredCategories),
     excluded_categories: excluded,
     keywords: stringList(plan.keywords).slice(0, 30),
-    countries: countries.length ? countries : (preferences.preferredCountries.length ? preferences.preferredCountries : DEFAULT_JOB_TARGET_COUNTRIES),
-    work_arrangements: arrangements.length ? arrangements : (preferences.workArrangements.length ? preferences.workArrangements : ["remote"]),
+    countries: resolvedCountries,
+    work_arrangements: resolvedArrangements,
     employment_types: stringList(plan.employment_types).slice(0, 12),
     experience_level: experienceLevel,
     salary_min: salaryMin,

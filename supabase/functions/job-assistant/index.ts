@@ -308,7 +308,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const reply = parseReply(raw);\n    reply.search_plan = normalizeJobSearchPlan(reply.search_plan, profile);
+    const reply = parseReply(raw);\n    reply.search_plan = normalizeJobSearchPlan(reply.search_plan, profile, message);
     let searchSessionId: string | null = null;
     let searchSessionError: string | null = null;
     if (reply.intent === "job_search" && reply.missing_information.length === 0) {

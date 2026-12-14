@@ -169,3 +169,34 @@ Deno.test("discovery terms cannot reintroduce an explicitly excluded category", 
     throw new Error("Exact excluded category variants should be removed from discovery terms.");
   }
 });
+
+
+Deno.test("saved country and work preferences replace generic model defaults", () => {
+  const profile = buildCandidateJobContext({}, {
+    explicit_preferences: {
+      preferredCountries: ["GB", "NL"],
+      workArrangements: ["hybrid"],
+    },
+  });
+  const plan = normalizeJobSearchPlan({
+    countries: ["US", "GB", "DE", "FR", "NL"],
+    work_arrangements: ["remote"],
+  }, profile, "Find virtual assistant jobs");
+  if (plan.countries.join(",") !== "GB,NL") throw new Error("Saved countries should replace generic defaults.");
+  if (plan.work_arrangements.join(",") !== "hybrid") throw new Error("Saved work arrangements should replace generic remote default.");
+});
+
+Deno.test("an explicit country or work arrangement in the current request overrides saved defaults", () => {
+  const profile = buildCandidateJobContext({}, {
+    explicit_preferences: {
+      preferredCountries: ["GB"],
+      workArrangements: ["hybrid"],
+    },
+  });
+  const plan = normalizeJobSearchPlan({
+    countries: ["DE"],
+    work_arrangements: ["remote"],
+  }, profile, "Find remote roles in Germany");
+  if (plan.countries.join(",") !== "DE") throw new Error("Current-request country should be retained.");
+  if (plan.work_arrangements.join(",") !== "remote") throw new Error("Current-request remote instruction should override saved hybrid preference.");
+});
