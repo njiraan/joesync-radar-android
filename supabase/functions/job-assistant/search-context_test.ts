@@ -99,3 +99,62 @@ Deno.test("candidate context bounds profile text, arrays and learned preference 
   if (context.learned_preferences.role.length !== 300) throw new Error("Learned preference text was not bounded.");
   if ("nested" in context.learned_preferences) throw new Error("Non-primitive learned preference values should be omitted.");
 });
+
+
+Deno.test("search plan fills missing fields from explicit profile preferences", () => {
+  const profile = buildCandidateJobContext({}, {
+    explicit_preferences: {
+      preferredCategories: ["Virtual Assistant", "Data Entry"],
+      preferredCountries: ["GB", "DE"],
+      workArrangements: ["remote"],
+      salaryMin: "20000",
+      salaryMax: "35000",
+      salaryCurrency: "GBP",
+      experienceLevel: "junior",
+    },
+  });
+  const plan = normalizeJobSearchPlan({ job_categories: [], countries: [], work_arrangements: [] }, profile);
+  if (plan.job_categories.join(",") !== "Virtual Assistant,Data Entry") throw new Error("Preferred categories should fill an empty plan.");
+  if (plan.countries.join(",") !== "GB,DE") throw new Error("Preferred countries should replace generic defaults.");
+  if (plan.work_arrangements.join(",") !== "remote") throw new Error("Explicit work arrangements should be applied.");
+  if (plan.salary_min !== 20000 || plan.salary_max !== 35000) throw new Error("Salary preferences should fill missing plan bounds.");
+  if (plan.salary_currency !== "GBP" || plan.experience_level !== "junior") throw new Error("Currency and experience preferences should be applied.");
+});
+
+Deno.test("search plan enforces excluded categories even when the model returns them", () => {
+  const profile = buildCandidateJobContext({}, {
+    explicit_preferences: {
+      preferredCategories: ["Customer Support", "Virtual Assistant"],
+      excludedCategories: ["Commission-only sales", "Crypto signals"],
+    },
+  });
+  const plan = normalizeJobSearchPlan({
+    job_categories: ["Commission-only sales", "Virtual Assistant"],
+    additional_constraints: ["Only remote roles"],
+  }, profile);
+  if (plan.job_categories.join(",") !== "Virtual Assistant") throw new Error("Excluded categories must be removed from plan categories.");
+  if (plan.excluded_categories.join(",") !== "Commission-only sales,Crypto signals") throw new Error("Exclusions must be explicit in the plan.");
+  if (!plan.additional_constraints.some((item) => item === "Exclude Commission-only sales roles.")) throw new Error("Exclusion should be preserved as a constraint.");
+});
+
+Deno.test("concrete model plan values are retained while exclusions remain enforced", () => {
+  const profile = buildCandidateJobContext({}, {
+    explicit_preferences: {
+      preferredCountries: ["GB"],
+      workArrangements: ["remote"],
+      experienceLevel: "junior",
+    },
+  });
+  const plan = normalizeJobSearchPlan({
+    job_categories: ["Backend Development"],
+    countries: ["DE"],
+    work_arrangements: ["hybrid"],
+    experience_level: "mid_level",
+    salary_min: 50000,
+    salary_currency: "EUR",
+  }, profile);
+  if (plan.countries.join(",") !== "DE") throw new Error("Concrete country choice from the current request should be retained.");
+  if (plan.work_arrangements.join(",") !== "hybrid") throw new Error("Concrete work arrangement should be retained.");
+  if (plan.experience_level !== "mid_level") throw new Error("Concrete experience level should be retained.");
+  if (plan.salary_min !== 50000 || plan.salary_currency !== "EUR") throw new Error("Concrete salary choices should be retained.");
+});

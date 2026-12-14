@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
-import { buildCandidateJobContext } from "./search-context.ts";
+import { buildCandidateJobContext, normalizeJobSearchPlan } from "./search-context.ts";
 import { selectFreeModelCandidatesForTask, type AgentModelRoute, type RegistryModel } from "../_shared/model-registry.ts";
 
 const USER_ID = /^user_[A-Za-z0-9]+$/;
@@ -308,7 +308,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const reply = parseReply(raw);
+    const reply = parseReply(raw);\n    reply.search_plan = normalizeJobSearchPlan(reply.search_plan, profile);
     let searchSessionId: string | null = null;
     let searchSessionError: string | null = null;
     if (reply.intent === "job_search" && reply.missing_information.length === 0) {
