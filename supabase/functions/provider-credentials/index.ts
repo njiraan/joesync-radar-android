@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { verifyClerkSession } from "../_shared/clerk-auth.ts";
+import { encryptProviderCredential } from "../_shared/provider-credential-vault.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -19,33 +20,6 @@ function json(body: Record<string, unknown>, status = 200): Response {
     status,
     headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store, max-age=0", Vary: "Authorization" },
   });
-}
-function bytes(value: string): Uint8Array<ArrayBuffer> {
-  const source = new TextEncoder().encode(value);
-  const result = new Uint8Array(new ArrayBuffer(source.byteLength));
-  result.set(source);
-  return result;
-}
-function encode(value: Uint8Array): string {
-  let binary = "";
-  for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-function clean(value: unknown, max: number): string {
-  return typeof value === "string" ? value.trim().slice(0, max) : "";
-}
-async function encryptionKey(root: string): Promise<CryptoKey> {
-  const hmac = await crypto.subtle.importKey("raw", bytes(root), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const raw = await crypto.subtle.sign("HMAC", hmac, bytes("joesync-js01-workspace-provider-credentials:v1"));
-  return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt"]);
-}
-async function encryptSecret(value: string, root: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await encryptionKey(root);
-  const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, bytes(value)));
-  const ciphertext = encrypted.slice(0, -16);
-  const tag = encrypted.slice(-16);
-  return `v1.${encode(iv)}.${encode(tag)}.${encode(ciphertext)}`;
 }
 async function resolveAccount(token: string) {
   const { userId } = await verifyClerkSession(token);
@@ -174,7 +148,7 @@ Deno.serve(async (request: Request) => {
     if (!root) return json({ error: "Credential encryption is not configured.", code: "CREDENTIAL_ENCRYPTION_NOT_CONFIGURED" }, 503);
     const displayName = clean(body.display_name, 80) || PROVIDERS[providerId].name;
     if (displayName.length < 2) return json({ error: "Provider display name must contain at least two characters.", code: "INVALID_DISPLAY_NAME" }, 400);
-    const encryptedKey = await encryptSecret(apiKey, root);
+    const encryptedKey = await encryptProviderCredential(apiKey, root);
     const { error: saveError } = await db.from("workspace_provider_credentials").upsert({
       workspace_id: workspaceId,
       provider_id: providerId,
