@@ -143,7 +143,7 @@ class JobOpportunityMappingTest {
 
         val evidence = row.toJobOpportunityOrNull()?.qualificationEvidence
 
-        assertEquals(0.82, evidence?.fitConfidence)
+        assertEquals(0.82, evidence?.fitConfidence ?: -1.0, 0.0001)
         assertEquals("unclear", evidence?.locationEligibility)
         assertEquals(listOf("Customer support experience"), evidence?.strengths)
         assertEquals(listOf("Employer domain not confirmed"), evidence?.redFlags)
