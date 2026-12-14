@@ -18,6 +18,7 @@ function model(overrides: Partial<RegistryModel> = {}): RegistryModel {
     input_price_per_million: 0,
     output_price_per_million: 0,
     free_quota_available: true,
+    pricing_evidence_url: "https://provider.example/pricing",
     verified_at: "2026-12-14T00:00:00.000Z",
     verification_expires_at: "2026-12-15T00:00:00.000Z",
     quality_score: null,
@@ -131,5 +132,16 @@ Deno.test("does not return the same model twice when primary and fallback IDs ma
   });
   if (candidates.length !== 1 || candidates[0].route !== "primary") {
     throw new Error("Duplicate model route must be removed");
+  }
+});
+
+Deno.test("rejects free claims without an HTTPS pricing evidence source", () => {
+  const missingEvidence = model({ pricing_evidence_url: null });
+  const insecureEvidence = model({ pricing_evidence_url: "http://provider.example/pricing" });
+  if (isVerifiedFreeModel(missingEvidence, new Set(["gemini"]), now)) {
+    throw new Error("Missing pricing evidence was accepted");
+  }
+  if (isVerifiedFreeModel(insecureEvidence, new Set(["gemini"]), now)) {
+    throw new Error("Non-HTTPS pricing evidence was accepted");
   }
 });
