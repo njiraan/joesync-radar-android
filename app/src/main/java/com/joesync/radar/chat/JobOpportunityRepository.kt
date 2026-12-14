@@ -332,9 +332,3 @@ private fun JsonObject.objectValue(key: String): JsonObject? = this[key] as? Jso
 
 private fun JsonObject.doubleValue(key: String): Double? =
     this[key]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
-
-private fun JsonObject.stringList(key: String): List<String> =
-    (this[key] as? JsonArray)?.mapNotNull { item ->
-        (item as? kotlinx.serialization.json.JsonPrimitive)
-            ?.contentOrNull?.takeIf(String::isNotBlank)
-    }.orEmpty()
