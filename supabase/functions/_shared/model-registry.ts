@@ -35,6 +35,7 @@ export interface RegistryModel {
   input_price_per_million: number | null;
   output_price_per_million: number | null;
   free_quota_available: boolean;
+  pricing_evidence_url: string | null;
   verified_at: string | null;
   verification_expires_at: string | null;
   quality_score: number | null;
@@ -73,6 +74,7 @@ export function isVerifiedFreeModel(
   if (!model.is_active || !model.free_verified || !model.free_quota_available) return false;
   // Unknown pricing is deliberately ineligible. Never infer a free tier from a provider label.
   if (model.input_price_per_million !== 0 || model.output_price_per_million !== 0) return false;
+  if (!model.pricing_evidence_url?.startsWith("https://")) return false;
   if (!model.verified_at || !model.verification_expires_at) return false;
 
   const verifiedAt = Date.parse(model.verified_at);
