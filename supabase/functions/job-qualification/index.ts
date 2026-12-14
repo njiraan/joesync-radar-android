@@ -352,7 +352,7 @@ Deno.serve(async (req: Request) => {
       overall_summary: evaluation.overall_summary,
       ai_evaluation: saved.ai_evaluation,
       provider: provider.provider_id,
-      model: provider.model,
+      model: selectedModel.model_id,
       usage: actualTokens > 0 ? { total_tokens: actualTokens } : null,
     });
   } catch (error) {
