@@ -21,6 +21,9 @@ function json(body: Record<string, unknown>, status = 200): Response {
     headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store, max-age=0", Vary: "Authorization" },
   });
 }
+function clean(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
 async function resolveAccount(token: string) {
   const { userId } = await verifyClerkSession(token);
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
