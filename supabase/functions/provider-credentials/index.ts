@@ -98,6 +98,7 @@ function publicError(error: unknown): Response {
     PROVIDER_KEY_REJECTED: { status: 400, message: "The provider rejected this API key." },
     PROVIDER_RATE_LIMITED: { status: 429, message: "The provider is rate-limiting key validation. Try again later." },
     PROVIDER_VALIDATION_FAILED: { status: 502, message: "The provider key could not be validated." },
+    CREDENTIAL_ENCRYPTION_NOT_CONFIGURED: { status: 503, message: "Credential encryption is not configured on the server." },
   };
   const match = known[code];
   return json({ error: match?.message ?? "The provider settings request could not be completed.", code: match ? code : "PROVIDER_SETTINGS_INTERNAL_ERROR" }, match?.status ?? 500);
@@ -171,11 +172,13 @@ Deno.serve(async (request: Request) => {
     const freeConfirmed = Boolean(matchingFreeModel);
     const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!root) return json({ error: "Credential encryption is not configured.", code: "CREDENTIAL_ENCRYPTION_NOT_CONFIGURED" }, 503);
+    const displayName = clean(body.display_name, 80) || PROVIDERS[providerId].name;
+    if (displayName.length < 2) return json({ error: "Provider display name must contain at least two characters.", code: "INVALID_DISPLAY_NAME" }, 400);
     const encryptedKey = await encryptSecret(apiKey, root);
     const { error: saveError } = await db.from("workspace_provider_credentials").upsert({
       workspace_id: workspaceId,
       provider_id: providerId,
-      display_name: clean(body.display_name, 80) || PROVIDERS[providerId].name,
+      display_name: displayName,
       api_base_url: null,
       model: matchingFreeModel?.model_id ?? "",
       encrypted_api_key: encryptedKey,
