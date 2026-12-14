@@ -55,14 +55,12 @@ jobs:
         run: deno test supabase/functions/_shared/model-registry_test.ts
 
       - name: Verify AI model registry migration and RLS
-        env:
-          PGPASSWORD: postgres
         run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client
-          psql -h localhost -U postgres -d joesync_test -v ON_ERROR_STOP=1 -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;"
-          psql -h localhost -U postgres -d joesync_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261214010756_ai_model_registry_and_agent_routes.sql
-          psql -h localhost -U postgres -d joesync_test -v ON_ERROR_STOP=1 -f supabase/tests/ai_model_registry_schema_test.sql
+          postgres_container="$(docker ps --filter ancestor=postgres:17 --format '{{.ID}}' | head -n 1)"
+          test -n "$postgres_container"
+          docker exec "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;"
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/migrations/20261214010756_ai_model_registry_and_agent_routes.sql
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/tests/ai_model_registry_schema_test.sql
 
       - name: Type-check job assistant Edge Function
         run: deno check supabase/functions/job-assistant/index.ts
