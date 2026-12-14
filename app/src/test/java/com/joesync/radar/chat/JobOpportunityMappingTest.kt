@@ -103,8 +103,6 @@ class JobOpportunityMappingTest {
         ).jsonObject
         assertNull(mapSavedJobOpportunity(savedRow, foreignListing))
     }
-}
-
 
     @Test
     fun mapsDetailedQualificationEvidenceAndUncertainty() {
@@ -153,3 +151,4 @@ class JobOpportunityMappingTest {
         assertEquals("verified-free-model", evidence?.model)
         assertEquals(listOf("No independent web verification was performed."), evidence?.limitations)
     }
+}
