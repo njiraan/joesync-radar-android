@@ -118,6 +118,30 @@ Deno.serve(async (request: Request) => {
     if (!body) return json({ error: "A valid JSON body is required.", code: "INVALID_BODY" }, 400);
     const action = clean(body.action, 20);
     const providerId = clean(body.provider_id, 40);
+    if (action === "list") {
+      const { data, error } = await db.from("workspace_provider_credentials")
+        .select("provider_id,display_name,model,enabled,free_tier_confirmed,priority,daily_request_cap,daily_token_cap,requests_per_minute_cap,input_tokens_per_minute_cap,api_protocol,updated_at,encrypted_api_key")
+        .eq("workspace_id", workspaceId).order("priority", { ascending: true });
+      if (error) return json({ error: "Could not load provider settings.", code: "PROVIDER_SETTINGS_READ_FAILED" }, 503);
+      return json({
+        providers: (data ?? []).map((item) => ({
+          provider_id: item.provider_id,
+          display_name: item.display_name,
+          model: item.model,
+          enabled: item.enabled,
+          free_tier_confirmed: item.free_tier_confirmed,
+          priority: item.priority,
+          daily_request_cap: item.daily_request_cap,
+          daily_token_cap: item.daily_token_cap,
+          requests_per_minute_cap: item.requests_per_minute_cap,
+          input_tokens_per_minute_cap: item.input_tokens_per_minute_cap,
+          api_protocol: item.api_protocol,
+          updated_at: item.updated_at,
+          has_key: Boolean(item.encrypted_api_key),
+        })),
+        supported_providers: Object.entries(PROVIDERS).map(([id, provider]) => ({ provider_id: id, display_name: provider.name })),
+      });
+    }
     if (!PROVIDERS[providerId]) return json({ error: "That AI provider is not supported.", code: "PROVIDER_UNSUPPORTED" }, 400);
 
     if (action === "disable") {
