@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
+import { selectFreeModelCandidatesForTask, type AgentModelRoute, type RegistryModel } from "../_shared/model-registry.ts";
 
 const USER_ID = /^user_[A-Za-z0-9]+$/;
 const SESSION_ID = /^sess_[A-Za-z0-9]+$/;
@@ -147,34 +148,72 @@ Deno.serve(async (req: Request) => {
       .eq("id", listingId).eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle();
     if (listingError || !listing) return json({ error: "Job listing not found in your workspace.", code: "LISTING_NOT_FOUND" }, 404);
 
-    const [candidateResult, intelligenceResult, providerResult] = await Promise.all([
+    const [candidateResult, intelligenceResult, credentialResult, routeResult, modelResult] = await Promise.all([
       db.from("job_candidate_profiles").select("headline,professional_summary,location,skills,experience_level,years_experience,preferred_job_categories,preferred_countries,preferred_work_arrangements,salary_min,salary_max,salary_currency,availability").eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle(),
       db.from("job_intelligence_profiles").select("explicit_preferences,learned_preferences,preferred_categories,excluded_categories,preferred_countries,preferred_work_arrangements,salary_min,salary_max,salary_currency,preferred_experience_level").eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle(),
-      db.from("workspace_provider_credentials").select("provider_id,model,encrypted_api_key,enabled,free_tier_confirmed,priority,daily_request_cap,daily_token_cap,requests_per_minute_cap,input_tokens_per_minute_cap").eq("workspace_id", workspaceId).eq("enabled", true).eq("api_protocol", "openai_compatible").order("priority", { ascending: true }).limit(1).maybeSingle(),
+      db.from("workspace_provider_credentials").select("provider_id,encrypted_api_key,enabled,free_tier_confirmed,api_protocol,priority,daily_request_cap,daily_token_cap,requests_per_minute_cap,input_tokens_per_minute_cap").eq("workspace_id", workspaceId).eq("enabled", true).eq("api_protocol", "openai_compatible").order("priority", { ascending: true }),
+      db.from("ai_agent_model_routes").select("task_key,primary_model_id,fallback_model_id,is_active").eq("task_key", "job_qualification").eq("is_active", true).maybeSingle(),
+      db.from("ai_model_catalog").select("id,provider_id,model_id,capabilities,is_active,free_verified,input_price_per_million,output_price_per_million,free_quota_available,pricing_evidence_url,verified_at,verification_expires_at,quality_score,latency_score").eq("is_active", true).eq("api_protocol", "openai_compatible"),
     ]);
-    const provider = providerResult.data;
-    if (providerResult.error || !provider || !providerBaseUrls[provider.provider_id] ||
-        provider.free_tier_confirmed !== true || !provider.model || !provider.encrypted_api_key) {
-      return json({ error: "No enabled, confirmed free AI provider is configured.", code: "AI_PROVIDER_NOT_READY" }, 503);
+    if (credentialResult.error || routeResult.error || modelResult.error) {
+      return json({ error: "The verified-free qualification model registry is unavailable.", code: "AI_MODEL_REGISTRY_UNAVAILABLE" }, 503);
     }
-    const caps = [provider.daily_request_cap, provider.daily_token_cap, provider.requests_per_minute_cap, provider.input_tokens_per_minute_cap].map(Number);
-    if (!caps.every((n) => Number.isSafeInteger(n) && n > 0) || RESERVED_TOKENS > caps[1] || RESERVED_TOKENS > caps[3]) {
-      return json({ error: "AI usage limits are not configured safely.", code: "AI_PROVIDER_LIMITS_INVALID" }, 503);
-    }
-    const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY") || serviceKey;
-    let apiKey: string;
-    try { apiKey = await decryptSecret(provider.encrypted_api_key, root); }
-    catch { return json({ error: "Saved AI credential could not be decrypted.", code: "PROVIDER_CREDENTIAL_DECRYPT_FAILED" }, 503); }
-
-    const { data: reserved, error: reserveError } = await db.rpc("reserve_ai_provider_request", {
-      p_provider: provider.provider_id,
-      p_daily_request_cap: caps[0],
-      p_daily_token_cap: caps[1],
-      p_minute_request_cap: caps[2],
-      p_minute_token_cap: caps[3],
-      p_reserved_tokens: RESERVED_TOKENS,
+    const credentials = credentialResult.data ?? [];
+    const configuredProviders = new Set(credentials
+      .filter((item) => item.free_tier_confirmed === true && Boolean(item.encrypted_api_key) && item.api_protocol === "openai_compatible")
+      .map((item) => item.provider_id));
+    const candidates = selectFreeModelCandidatesForTask({
+      task: "job_qualification",
+      route: routeResult.data as AgentModelRoute | null,
+      models: (modelResult.data ?? []) as RegistryModel[],
+      configuredProviders,
     });
-    if (reserveError || reserved !== true) return json({ error: "AI provider quota reached. Try again later.", code: "AI_PROVIDER_QUOTA_EXHAUSTED" }, 429);
+    if (candidates.length === 0) {
+      return json({ error: "No verified zero-cost model is configured for job qualification.", code: "AI_NO_VERIFIED_FREE_MODEL_AVAILABLE" }, 503);
+    }
+
+    const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY") || serviceKey;
+    let provider: (typeof credentials)[number] | null = null;
+    let apiKey = "";
+    let selectedModel: RegistryModel | null = null;
+    let lastFailure = "AI_PROVIDER_NOT_READY";
+    for (const candidate of candidates) {
+      const credential = credentials.find((item) =>
+        item.provider_id === candidate.model.provider_id &&
+        item.free_tier_confirmed === true &&
+        item.api_protocol === "openai_compatible" &&
+        Boolean(item.encrypted_api_key)
+      );
+      if (!credential || !providerBaseUrls[candidate.model.provider_id]) continue;
+      const caps = [credential.daily_request_cap, credential.daily_token_cap, credential.requests_per_minute_cap, credential.input_tokens_per_minute_cap].map(Number);
+      if (!caps.every((n) => Number.isSafeInteger(n) && n > 0) || RESERVED_TOKENS > caps[1] || RESERVED_TOKENS > caps[3]) {
+        lastFailure = "AI_PROVIDER_LIMITS_INVALID";
+        continue;
+      }
+      let decrypted = "";
+      try { decrypted = await decryptSecret(credential.encrypted_api_key, root); }
+      catch { lastFailure = "PROVIDER_CREDENTIAL_DECRYPT_FAILED"; continue; }
+      const { data: reserved, error: reserveError } = await db.rpc("reserve_ai_provider_request", {
+        p_provider: credential.provider_id,
+        p_daily_request_cap: caps[0],
+        p_daily_token_cap: caps[1],
+        p_minute_request_cap: caps[2],
+        p_minute_token_cap: caps[3],
+        p_reserved_tokens: RESERVED_TOKENS,
+      });
+      if (reserveError || reserved !== true) {
+        lastFailure = "AI_PROVIDER_QUOTA_EXHAUSTED";
+        continue;
+      }
+      provider = credential;
+      apiKey = decrypted;
+      selectedModel = candidate.model;
+      break;
+    }
+    if (!provider || !selectedModel || !apiKey) {
+      const status = lastFailure === "AI_PROVIDER_QUOTA_EXHAUSTED" ? 429 : 503;
+      return json({ error: "No eligible free qualification model could be reserved.", code: lastFailure }, status);
+    }
 
     const candidate = candidateResult.data ?? {};
     const preferences = intelligenceResult.data ?? {};
@@ -236,7 +275,7 @@ Deno.serve(async (req: Request) => {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
         body: JSON.stringify({
-          model: provider.model,
+          model: selectedModel.model_id,
           temperature: 0.1,
           max_tokens: 1000,
           response_format: { type: "json_object" },
@@ -286,7 +325,7 @@ Deno.serve(async (req: Request) => {
     const aiEvaluation = {
       prompt_version: PROMPT_VERSION,
       provider: provider.provider_id,
-      model: provider.model,
+      model: selectedModel.model_id,
       evaluated_at: new Date().toISOString(),
       candidate_fit: evaluation.fit,
       listing_legitimacy: evaluation.legitimacy,
