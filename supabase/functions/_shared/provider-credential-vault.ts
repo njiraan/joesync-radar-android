@@ -39,7 +39,8 @@ async function derivedKey(root: string, usage: KeyUsage[]): Promise<CryptoKey> {
 /** Encrypt a provider API key using the versioned workspace credential vault format. */
 export async function encryptProviderCredential(value: string, root: string): Promise<string> {
   if (!value || value.length > 4096) throw new Error("PROVIDER_CREDENTIAL_INVALID");
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = new Uint8Array(new ArrayBuffer(12));
+  crypto.getRandomValues(iv);
   const key = await derivedKey(root, ["encrypt"]);
   const encrypted = new Uint8Array(await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, tagLength: 128 },
