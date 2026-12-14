@@ -162,7 +162,7 @@ Deno.test("concrete model plan values are retained while exclusions remain enfor
 
 Deno.test("discovery terms cannot reintroduce an explicitly excluded category", () => {
   const filtered = filterExcludedSearchTerms(
-    ["Virtual Assistant", "Commission-only sales", "Data Entry", "commission only sales"],
+    ["Virtual Assistant", "Commission-only sales", "Data Entry", "commission only sales", "Commission-only sales jobs"],
     ["Commission-only sales"],
   );
   if (filtered.join(",") !== "Virtual Assistant,Data Entry") {

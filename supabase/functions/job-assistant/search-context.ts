@@ -140,10 +140,10 @@ export function normalizeJobSearchPlan(
     return [name, ...(aliases[code.toUpperCase()] ?? [])]
       .some((name) => normalizedRequest.includes(normalizedKey(name)));
   };
-  const requestNamesWorkArrangement = /\\b(remote|hybrid|on[ -]?site|onsite|work from home|work remotely)\\b/i.test(currentRequest);
-  const requestedArrangement = /\\bhybrid\\b/i.test(currentRequest) ? ["hybrid"]
-    : /\\b(on[ -]?site|onsite)\\b/i.test(currentRequest) ? ["onsite"]
-    : /\\b(remote|work from home|work remotely)\\b/i.test(currentRequest) ? ["remote"] : [];
+  const requestNamesWorkArrangement = /\b(remote|hybrid|on[ -]?site|onsite|work from home|work remotely)\b/i.test(currentRequest);
+  const requestedArrangement = /\bhybrid\b/i.test(currentRequest) ? ["hybrid"]
+    : /\b(on[ -]?site|onsite)\b/i.test(currentRequest) ? ["onsite"]
+    : /\b(remote|work from home|work remotely)\b/i.test(currentRequest) ? ["remote"] : [];
   const hasCountryPreference = preferences.preferredCountries.length > 0;
   const modelUsedGenericCountries = countries.length === DEFAULT_JOB_TARGET_COUNTRIES.length &&
     countries.every((country, index) => country.toUpperCase() === DEFAULT_JOB_TARGET_COUNTRIES[index]);
@@ -186,8 +186,11 @@ export function normalizeJobSearchPlan(
   };
 }
 
-/** Remove terms that exactly match a saved hard exclusion after normalization. */
+/** Remove terms that contain a saved hard-exclusion phrase after normalization. */
 export function filterExcludedSearchTerms(values: string[], excluded: string[]): string[] {
-  const blocked = new Set(excluded.map(normalizedKey));
-  return values.filter((value) => !blocked.has(normalizedKey(value)));
+  const blocked = excluded.map(normalizedKey).filter(Boolean);
+  return values.filter((value) => {
+    const key = normalizedKey(value);
+    return !blocked.some((term) => key === term || key.startsWith(term + " ") || key.includes(" " + term + " "));
+  });
 }
