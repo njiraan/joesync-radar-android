@@ -67,3 +67,27 @@ export async function decryptProviderCredential(value: string, root: string): Pr
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, combined);
   return new TextDecoder().decode(plain);
 }
+
+
+/**
+ * Decrypt with the dedicated vault key first. The legacy key is read-only
+ * compatibility for credentials encrypted before the dedicated key existed.
+ */
+export async function decryptProviderCredentialWithLegacyFallback(
+  value: string,
+  primaryRoot: string,
+  legacyRoot?: string,
+): Promise<{ plaintext: string; usedLegacyKey: boolean }> {
+  try {
+    return {
+      plaintext: await decryptProviderCredential(value, primaryRoot),
+      usedLegacyKey: false,
+    };
+  } catch (primaryError) {
+    if (!legacyRoot || legacyRoot === primaryRoot) throw primaryError;
+    return {
+      plaintext: await decryptProviderCredential(value, legacyRoot),
+      usedLegacyKey: true,
+    };
+  }
+}
