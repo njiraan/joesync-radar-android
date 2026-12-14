@@ -87,7 +87,11 @@ privileges and enable RLS.
 
 The pure selector in `_shared/model-registry.ts` accepts a task, one route,
 catalogue rows, and the set of providers configured by the current workspace.
-It returns the primary model, the eligible fallback, or null. It rejects:
+`selectFreeModelCandidatesForTask` returns the eligible primary and fallback in
+route order, allowing the gateway to attempt the fallback after a provider quota
+reservation fails. `selectFreeModelForTask` remains a first-choice convenience
+wrapper. The candidate list is not permission to bypass the free checks: every
+candidate must pass the same current zero-price and evidence checks. It rejects:
 
 - unsupported or unconfigured providers;
 - inactive models;
@@ -110,14 +114,15 @@ not transcription models.
 
 ## Delivery sequence
 
-1. Implement and test the pure free-only selector (done in this change).
+1. Implement and test the pure free-only selector and ordered fallback candidates (done in this change).
 2. Add the Supabase migration and RLS grants.
 3. Add a read-only, Clerk-authenticated catalogue endpoint.
 4. Add a server-side provider catalogue synchronizer with source URLs and
    verification expiry.
 5. Add model evaluation fixtures for each speciality.
 6. Connect the existing job assistant to task routing and provider-specific
-   adapters. Keep this separate from catalogue discovery.
+   adapters. Keep this separate from catalogue discovery. The live endpoint still
+   selects a single credential today; this integration is not complete.
 7. Add Settings UI only after the backend contract is stable.
 
 No production schema changes, Edge Function deployment, paid inference, or paid
