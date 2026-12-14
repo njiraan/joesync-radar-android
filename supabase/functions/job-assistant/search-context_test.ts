@@ -158,3 +158,14 @@ Deno.test("concrete model plan values are retained while exclusions remain enfor
   if (plan.experience_level !== "mid_level") throw new Error("Concrete experience level should be retained.");
   if (plan.salary_min !== 50000 || plan.salary_currency !== "EUR") throw new Error("Concrete salary choices should be retained.");
 });
+
+
+Deno.test("discovery terms cannot reintroduce an explicitly excluded category", () => {
+  const filtered = filterExcludedSearchTerms(
+    ["Virtual Assistant", "Commission-only sales", "Data Entry", "commission only sales"],
+    ["Commission-only sales"],
+  );
+  if (filtered.join(",") !== "Virtual Assistant,Data Entry") {
+    throw new Error("Exact excluded category variants should be removed from discovery terms.");
+  }
+});

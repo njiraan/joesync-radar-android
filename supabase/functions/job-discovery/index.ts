@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { filterExcludedSearchTerms } from "../job-assistant/search-context.ts";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
 
 const USER_ID = /^user_[A-Za-z0-9]+$/;
@@ -56,8 +57,9 @@ function makeInput(actor: Record<string, any>, plan: Record<string, any>, countr
   const schema = actor.input_schema && typeof actor.input_schema === "object" ? actor.input_schema : {};
   const fields = schema.fields && typeof schema.fields === "object" ? schema.fields : {};
   const mapping = schema.fieldMapping && typeof schema.fieldMapping === "object" ? schema.fieldMapping : {};
-  const keywords = stringArray(plan.keywords, 12);
-  const categories = stringArray(plan.job_categories, 8);
+  const excluded = stringArray(plan.excluded_categories, 20);
+  const keywords = filterExcludedSearchTerms(stringArray(plan.keywords, 12), excluded);
+  const categories = filterExcludedSearchTerms(stringArray(plan.job_categories, 8), excluded);
   const countries = countryOverride ? [countryOverride] : stringArray(plan.countries, 12);
   const input: Record<string, unknown> = actor.input_config && typeof actor.input_config === "object"
     ? structuredClone(actor.input_config) : {};
@@ -170,8 +172,9 @@ Deno.serve(async (req: Request) => {
       return json({ error: "This search session is not available for preparation.", code: "SEARCH_SESSION_NOT_PREPARABLE", status: session.status }, 409);
     }
     const plan = session.search_plan && typeof session.search_plan === "object" ? session.search_plan as Record<string, any> : {};
-    const keywords = stringArray(plan.keywords, 12);
-    const categories = stringArray(plan.job_categories, 8);
+    const excludedCategories = stringArray(plan.excluded_categories, 20);
+    const keywords = filterExcludedSearchTerms(stringArray(plan.keywords, 12), excludedCategories);
+    const categories = filterExcludedSearchTerms(stringArray(plan.job_categories, 8), excludedCategories);
     const countries = stringArray(plan.countries, 12);
     if (!keywords.length && !categories.length) {
       return json({ error: "The search plan needs at least one job keyword or category before source preparation.", code: "SEARCH_TERMS_REQUIRED" }, 422);
@@ -245,6 +248,7 @@ Deno.serve(async (req: Request) => {
       search_session_id: session.id,
       requested_keywords: keywords,
       requested_categories: categories,
+      excluded_categories: excludedCategories,
       requested_countries: countries,
       source_count: sources.length,
       sources_ready_for_approval: readyCount,

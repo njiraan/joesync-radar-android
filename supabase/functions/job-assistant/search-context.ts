@@ -149,3 +149,9 @@ export function normalizeJobSearchPlan(
     additional_constraints: constraints.slice(0, 30),
   };
 }
+
+/** Remove terms that exactly match a saved hard exclusion after normalization. */
+export function filterExcludedSearchTerms(values: string[], excluded: string[]): string[] {
+  const blocked = new Set(excluded.map(normalizedKey));
+  return values.filter((value) => !blocked.has(normalizedKey(value)));
+}
