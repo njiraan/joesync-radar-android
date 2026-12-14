@@ -45,6 +45,7 @@ export interface AgentModelRoute {
   task_key: AgentTask;
   primary_model_id: string | null;
   fallback_model_id: string | null;
+  is_active: boolean;
 }
 
 export interface ModelSelection {
@@ -90,7 +91,7 @@ export function selectFreeModelForTask(args: {
   now?: Date;
 }): ModelSelection | null {
   const { task, route, models, configuredProviders, now = new Date() } = args;
-  if (!route || route.task_key !== task) return null;
+  if (!route || !route.is_active || route.task_key !== task) return null;
 
   const byId = new Map(models.map((model) => [model.id, model]));
   const capability = TASK_CAPABILITY[task];
@@ -98,7 +99,7 @@ export function selectFreeModelForTask(args: {
   const eligible = (id: string | null): RegistryModel | null => {
     if (!id) return null;
     const model = byId.get(id);
-    if (!model || !model.capabilities.includes(capability)) return null;
+    if (!model || !model.model_id.trim() || !model.capabilities.includes(capability)) return null;
     return isVerifiedFreeModel(model, configuredProviders, now) ? model : null;
   };
 
