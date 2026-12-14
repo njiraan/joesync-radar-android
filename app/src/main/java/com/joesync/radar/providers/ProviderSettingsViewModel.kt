@@ -29,6 +29,10 @@ class ProviderSettingsViewModel(
     private val _uiState = MutableStateFlow(ProviderSettingsUiState())
     val uiState = _uiState.asStateFlow()
 
+    fun clearSession() {
+        _uiState.value = ProviderSettingsUiState()
+    }
+
     fun load() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null, message = null)
