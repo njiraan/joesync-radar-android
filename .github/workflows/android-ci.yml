@@ -37,6 +37,9 @@ jobs:
       - name: Test job assistant search context
         run: deno test supabase/functions/job-assistant/search-context_test.ts
 
+      - name: Test free-only AI model routing
+        run: deno test supabase/functions/_shared/model-registry_test.ts
+
       - name: Type-check job assistant Edge Function
         run: deno check supabase/functions/job-assistant/index.ts
 
