@@ -249,7 +249,7 @@ Deno.serve(async (req: Request) => {
       workspace_id: workspaceId, user_id: userId, conversation_id: conversationId,
       role: "assistant", content: reply.assistant_message,
       message_type: reply.intent === "job_search" ? "search_status" : "text",
-      metadata: { intent: reply.intent, search_plan: reply.search_plan, missing_information: reply.missing_information, search_session_id: searchSessionId, provider: "groq", model: provider.model },
+      metadata: { intent: reply.intent, search_plan: reply.search_plan, missing_information: reply.missing_information, search_session_id: searchSessionId, provider: provider.provider_id, model: provider.model },
     }).select("id,created_at").single();
     if (saveReplyError || !savedReply) return failure(stage, "ASSISTANT_MESSAGE_SAVE_FAILED", 503, { error: "Assistant reply could not be saved.", code: "ASSISTANT_MESSAGE_SAVE_FAILED", conversation_id: conversationId });
     await db.from("job_conversations").update({ last_message_at: savedReply.created_at, updated_at: new Date().toISOString() })
@@ -261,7 +261,7 @@ Deno.serve(async (req: Request) => {
       search_ready: reply.intent === "job_search" && reply.missing_information.length === 0,
       search_session_id: searchSessionId,
       search_session_error: searchSessionError,
-      discovery_status: searchSessionId ? "awaiting_discovery_engine" : "planning_only", provider: "groq", model: provider.model,
+      discovery_status: searchSessionId ? "awaiting_discovery_engine" : "planning_only", provider: provider.provider_id, model: provider.model,
       usage: actual > 0 ? { total_tokens: actual } : null,
     });
   } catch (error) {
