@@ -8,6 +8,10 @@ const SESSION_ID = /^sess_[A-Za-z0-9]+$/;
 const RESERVED_TOKENS = 5000;
 const PROMPT_VERSION = "job-qualification-v1";
 
+function text(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
 function json(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
