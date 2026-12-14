@@ -92,15 +92,14 @@ class CandidateProfileRepository {
                 put("skills", profile.skills.toJsonArray())
                 put("experience_level", profile.experienceLevel)
                 put("years_experience", profile.yearsExperience.toDoubleOrNull())
-                put("preferred_job_categories", profile.preferredCategories.toJsonArray())
-                put("preferred_countries", profile.preferredCountries.toJsonArray())
-                put("preferred_work_arrangements", profile.workArrangements.toJsonArray())
-                put("salary_min", profile.salaryMin.toDoubleOrNull())
-                put("salary_max", profile.salaryMax.toDoubleOrNull())
-                put("salary_currency", profile.salaryCurrency.uppercase().take(3).padEnd(3, 'X'))
+                put("preferred_job_categories", snapshot.explicit.preferredCategories.toJsonArray())
+                put("preferred_countries", snapshot.explicit.preferredCountries.toJsonArray())
+                put("preferred_work_arrangements", snapshot.explicit.workArrangements.toJsonArray())
+                put("salary_min", snapshot.explicit.salaryMin.toDoubleOrNull())
+                put("salary_max", snapshot.explicit.salaryMax.toDoubleOrNull())
+                put("salary_currency", snapshot.explicit.salaryCurrency.uppercase().take(3))
                 put("availability", profile.availability.trim())
                 put("resume_text", profile.resumeText.trim())
-                put("profile_metadata", buildJsonObject {})
                 put("updated_at", java.time.Instant.now().toString())
             },
             upsert = true,
@@ -119,7 +118,7 @@ class CandidateProfileRepository {
                 put("preferred_work_arrangements", explicit.workArrangements.toJsonArray())
                 put("salary_min", explicit.salaryMin.toDoubleOrNull())
                 put("salary_max", explicit.salaryMax.toDoubleOrNull())
-                put("salary_currency", explicit.salaryCurrency.uppercase().take(3).padEnd(3, 'X'))
+                put("salary_currency", explicit.salaryCurrency.uppercase().take(3))
                 put("preferred_experience_level", explicit.experienceLevel)
                 put("updated_at", java.time.Instant.now().toString())
             },
@@ -155,8 +154,6 @@ class CandidateProfileRepository {
         return workspaceId to userId
     }
 }
-
-private fun CandidateProfile.toCandidateProfile(): CandidateProfile = this
 
 private fun JsonObject.toCandidateProfile() = CandidateProfile(
     fullName = stringValue("full_name"),
