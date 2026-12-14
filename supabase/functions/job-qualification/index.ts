@@ -151,6 +151,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY");
+    if (!root) {
+      return json({ error: "Credential encryption is not configured on the server.", code: "CREDENTIAL_ENCRYPTION_NOT_CONFIGURED" }, 503);
+    }
     let lastFailure = "AI_PROVIDER_NOT_READY";
 
     const candidate = (candidateResult.data ?? {}) as Record<string, unknown>;
