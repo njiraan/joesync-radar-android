@@ -79,7 +79,7 @@ class ProviderSettingsRepository {
 
     private fun parseSnapshot(raw: String): ProviderSettingsSnapshot {
         val root = JSONObject(raw)
-        root.optJSONObject("error")?.let { throw ProviderSettingsException(it.optString("message", "Could not load providers.")) }
+        root.optString("error").takeIf { it.isNotBlank() && it != "null" }?.let { throw ProviderSettingsException(it) }
         val providers = root.optJSONArray("providers").toCredentialList()
         val options = root.optJSONArray("supported_providers").toOptionList()
         return ProviderSettingsSnapshot(providers, options)
