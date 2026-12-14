@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
 import { selectFreeModelCandidatesForTask, type AgentModelRoute, type RegistryModel } from "../_shared/model-registry.ts";
-import { decryptProviderCredential } from "../_shared/provider-credential-vault.ts";
+import { decryptProviderCredential, encryptProviderCredential } from "../_shared/provider-credential-vault.ts";
 
 const USER_ID = /^user_[A-Za-z0-9]+$/;
 const SESSION_ID = /^sess_[A-Za-z0-9]+$/;
@@ -239,10 +239,25 @@ Deno.serve(async (req: Request) => {
       }
 
       let apiKey = "";
-      try { apiKey = await decryptProviderCredential(credential.encrypted_api_key, root); }
-      catch {
-        lastFailure = "PROVIDER_CREDENTIAL_DECRYPT_FAILED";
-        continue;
+      try {
+        apiKey = await decryptProviderCredential(credential.encrypted_api_key, root);
+      } catch {
+        // Transitional compatibility: older v1 credentials may have been encrypted
+        // with the service-role key before the dedicated vault secret was required.
+        // New writes always use the dedicated secret; successful legacy reads are
+        // immediately re-encrypted with it.
+        try {
+          if (!serviceKey) throw new Error("LEGACY_VAULT_KEY_UNAVAILABLE");
+          apiKey = await decryptProviderCredential(credential.encrypted_api_key, serviceKey);
+          const migratedCiphertext = await encryptProviderCredential(apiKey, root);
+          await db.from("workspace_provider_credentials")
+            .update({ encrypted_api_key: migratedCiphertext, updated_at: new Date().toISOString() })
+            .eq("workspace_id", workspaceId)
+            .eq("provider_id", credential.provider_id);
+        } catch {
+          lastFailure = "PROVIDER_CREDENTIAL_DECRYPT_FAILED";
+          continue;
+        }
       }
 
       const { data: reserved, error: reserveError } = await db.rpc("reserve_ai_provider_request", {
