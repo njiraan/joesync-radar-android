@@ -1,13 +1,12 @@
 package com.joesync.radar.providers
 
-import io.github.jan.supabase.functions.Functions
-import io.github.jan.supabase.functions.invoke
+import io.github.jan.supabase.functions.functions
 import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.json.JSONArray
 import org.json.JSONObject
-import com.joesync.radar.data.remote.SupabaseClientProvider
+import com.joesync.radar.data.SupabaseClientProvider
 
 data class ProviderCredential(
     val providerId: String,
