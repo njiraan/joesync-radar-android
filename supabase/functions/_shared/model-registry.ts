@@ -71,6 +71,7 @@ export function isVerifiedFreeModel(
   if (!SUPPORTED_CLOUD_PROVIDERS.includes(model.provider_id as CloudProviderId)) return false;
   if (!configuredProviders.has(model.provider_id)) return false;
   if (!model.is_active || !model.free_verified || !model.free_quota_available) return false;
+  // Unknown pricing is deliberately ineligible. Never infer a free tier from a provider label.
   if (model.input_price_per_million !== 0 || model.output_price_per_million !== 0) return false;
   if (!model.verified_at || !model.verification_expires_at) return false;
 
@@ -79,8 +80,44 @@ export function isVerifiedFreeModel(
   const nowMs = now.getTime();
   if (!Number.isFinite(verifiedAt) || !Number.isFinite(expiresAt)) return false;
   if (verifiedAt > nowMs || expiresAt <= nowMs) return false;
-
   return true;
+}
+
+/**
+ * Returns eligible models in configured route order. Callers can attempt the fallback
+ * after a provider-specific quota reservation fails; they must never invent another model.
+ */
+export function selectFreeModelCandidatesForTask(args: {
+  task: AgentTask;
+  route: AgentModelRoute | null;
+  models: RegistryModel[];
+  configuredProviders: ReadonlySet<string>;
+  now?: Date;
+}): ModelSelection[] {
+  const { task, route, models, configuredProviders, now = new Date() } = args;
+  if (!route || !route.is_active || route.task_key !== task) return [];
+
+  const byId = new Map(models.map((model) => [model.id, model]));
+  const capability = TASK_CAPABILITY[task];
+  const selected: ModelSelection[] = [];
+  const seen = new Set<string>();
+
+  const add = (id: string | null, routeType: "primary" | "fallback") => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const model = byId.get(id);
+    if (!model || !model.model_id.trim() || !model.capabilities.includes(capability)) return;
+    if (!isVerifiedFreeModel(model, configuredProviders, now)) return;
+    selected.push({
+      model,
+      route: routeType,
+      reason: routeType === "primary" ? "preferred_free_model" : "primary_not_eligible",
+    });
+  };
+
+  add(route.primary_model_id, "primary");
+  add(route.fallback_model_id, "fallback");
+  return selected;
 }
 
 export function selectFreeModelForTask(args: {
@@ -90,24 +127,5 @@ export function selectFreeModelForTask(args: {
   configuredProviders: ReadonlySet<string>;
   now?: Date;
 }): ModelSelection | null {
-  const { task, route, models, configuredProviders, now = new Date() } = args;
-  if (!route || !route.is_active || route.task_key !== task) return null;
-
-  const byId = new Map(models.map((model) => [model.id, model]));
-  const capability = TASK_CAPABILITY[task];
-
-  const eligible = (id: string | null): RegistryModel | null => {
-    if (!id) return null;
-    const model = byId.get(id);
-    if (!model || !model.model_id.trim() || !model.capabilities.includes(capability)) return null;
-    return isVerifiedFreeModel(model, configuredProviders, now) ? model : null;
-  };
-
-  const primary = eligible(route.primary_model_id);
-  if (primary) return { model: primary, route: "primary", reason: "preferred_free_model" };
-
-  const fallback = eligible(route.fallback_model_id);
-  if (fallback) return { model: fallback, route: "fallback", reason: "primary_not_eligible" };
-
-  return null;
+  return selectFreeModelCandidatesForTask(args)[0] ?? null;
 }
