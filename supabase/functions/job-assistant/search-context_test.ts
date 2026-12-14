@@ -1,4 +1,4 @@
-import { buildCandidateJobContext, buildJobSearchContext } from "./search-context.ts";
+import { buildCandidateJobContext, buildJobSearchContext, normalizeJobSearchPlan, filterExcludedSearchTerms } from "./search-context.ts";
 
 Deno.test("job search context defaults to approved target markets and remote roles", () => {
   const context = buildJobSearchContext([]);
