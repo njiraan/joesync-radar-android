@@ -145,3 +145,24 @@ Deno.test("rejects free claims without an HTTPS pricing evidence source", () => 
     throw new Error("Non-HTTPS pricing evidence was accepted");
   }
 });
+
+
+Deno.test("routes job qualification only to models with qualification capability", () => {
+  const qualificationModel = model({ id: "qualification", capabilities: ["job_qualification"] });
+  const textOnly = model({ id: "text-only", capabilities: ["text_generation"] });
+  const result = selectFreeModelCandidatesForTask({
+    task: "job_qualification",
+    route: {
+      task_key: "job_qualification",
+      primary_model_id: textOnly.id,
+      fallback_model_id: qualificationModel.id,
+      is_active: true,
+    },
+    models: [textOnly, qualificationModel],
+    configuredProviders: new Set(["gemini"]),
+    now,
+  });
+  if (result.length !== 1 || result[0].model.id !== qualificationModel.id || result[0].route !== "fallback") {
+    throw new Error("Job qualification must use a model explicitly registered for that speciality");
+  }
+});
