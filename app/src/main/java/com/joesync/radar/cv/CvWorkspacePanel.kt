@@ -43,6 +43,7 @@ fun CvWorkspacePanel(
     onJobDescriptionChange: (String) -> Unit,
     onSelectDocument: (String) -> Unit,
     onSelectVersion: (String) -> Unit,
+    onImportSource: () -> Unit,
     onGenerateCv: () -> Unit,
     onSaveVersion: () -> Unit,
     onTailorCv: () -> Unit,
@@ -59,6 +60,16 @@ fun CvWorkspacePanel(
             TextButton(onClick = onLoad, enabled = !state.loading) { Text("Refresh") }
         }
         when (page) {
+            "cv_import" -> {
+                Text("Import an existing CV", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Choose a text-based PDF or DOCX. The original file is kept in your private workspace; JoeSync creates a structured version you can review.")
+                CvField("CV name", state.cvTitle, onTitleChange)
+                Button(onClick = onImportSource, enabled = !state.working, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (state.working) "Importing CV…" else "Choose PDF or DOCX")
+                }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            }
             "cv_create" -> {
                 Text("Create your CV", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text("Tell the assistant about your real experience. It will draft a CV for you to review.")
@@ -223,6 +234,7 @@ fun CvWorkspacePanel(
                     }
                 }
                 Button(onClick = { onNavigate("cv_create") }, modifier = Modifier.fillMaxWidth()) { Text("Create a CV") }
+                OutlinedButton(onClick = { onNavigate("cv_import") }, modifier = Modifier.fillMaxWidth()) { Text("Import an existing CV (PDF or DOCX)") }
                 OutlinedButton(onClick = { onNavigate("cv_templates") }, modifier = Modifier.fillMaxWidth()) { Text("Browse CV templates") }
                 OutlinedButton(onClick = { onNavigate("cv_tailor") }, modifier = Modifier.fillMaxWidth()) { Text("Tailor CV to a job") }
                 OutlinedButton(onClick = { onNavigate("cover_letter") }, modifier = Modifier.fillMaxWidth()) { Text("Create a cover letter") }
