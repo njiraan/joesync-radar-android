@@ -178,3 +178,50 @@ Deno.test("execution source inputs enforce excluded categories and keyword phras
     throw new Error("Execution must not pass excluded phrases into actor keyword input.");
   }
 });
+
+
+Deno.test("uncommon engineering and CAD careers pass through without a category allowlist", () => {
+  const actor = {
+    apify_actor_id: "example/global-remote-jobs",
+    input_config: {},
+    input_schema: {
+      fields: {
+        keywords: { type: "string", required: true },
+        titles: { type: "array" },
+      },
+      fieldMapping: { keywordsField: "keywords" },
+    },
+  };
+  const plan = {
+    job_categories: ["Instrumentation & Control Engineer", "CAD Designer (SolidWorks)"],
+    keywords: ["PLC/SCADA", "SolidWorks", "AutoCAD Electrical"],
+  };
+  const result = buildInput(actor, plan);
+
+  if (result.missing.length) throw new Error("User-specified engineering careers should satisfy required actor inputs.");
+  if (result.input.keywords !== "PLC/SCADA OR SolidWorks OR AutoCAD Electrical") {
+    throw new Error("Technical keywords must be preserved exactly for discovery.");
+  }
+  if (!Array.isArray(result.input.titles) ||
+      result.input.titles.join("|") !== "Instrumentation & Control Engineer|CAD Designer (SolidWorks)") {
+    throw new Error("Uncommon job titles must be passed to actor title fields without rewriting.");
+  }
+});
+
+Deno.test("arbitrary user career categories become search terms when no explicit keywords exist", () => {
+  const actor = {
+    apify_actor_id: "example/remote-jobs",
+    input_config: {},
+    input_schema: {
+      fields: { keywords: { type: "string", required: true } },
+      fieldMapping: { keywordsField: "keywords" },
+    },
+  };
+  const categories = ["Renewable Energy Technician", "Medical Records Specialist", "Supply Chain Analyst"];
+  const result = buildInput(actor, { job_categories: categories });
+
+  if (result.input.keywords !== categories.join(" OR ")) {
+    throw new Error("The execution layer must use arbitrary user-provided career categories as keyword fallback.");
+  }
+  if (result.missing.length) throw new Error("Category-only search plans must remain executable when actor keywords are required.");
+});
