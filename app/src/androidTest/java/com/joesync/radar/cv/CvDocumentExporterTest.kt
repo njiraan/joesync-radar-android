@@ -60,8 +60,8 @@ class CvDocumentExporterTest {
         })
         put("summary", "Engineer & Analyst with practical project experience.")
         put("skills", kotlinx.serialization.json.buildJsonArray {
-            add("Kotlin")
-            add("Automation")
+            add(kotlinx.serialization.json.JsonPrimitive("Kotlin"))
+            add(kotlinx.serialization.json.JsonPrimitive("Automation"))
         })
     }
 }
