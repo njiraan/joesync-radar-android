@@ -22,6 +22,30 @@ class CvExportService(
     private val exporter: CvDocumentExporter = CvDocumentExporter(),
     private val assets: CvAssetRepository = CvAssetRepository()
 ) {
+    /**
+     * Generates a selected immutable version for the Android save dialog.
+     * This path is intentionally local-only: it does not require the optional
+     * private Supabase Storage bucket to be configured.
+     */
+    suspend fun generateForDevice(
+        version: CvVersion,
+        candidateName: String,
+        format: CvExportFormat
+    ): GeneratedCvExport = withContext(Dispatchers.IO) {
+        require(version.id.isNotBlank()) { "Choose a saved CV version." }
+        val bytes = when (format) {
+            CvExportFormat.PDF -> exporter.toPdf(candidateName, version.versionNumber, version.content)
+            CvExportFormat.DOCX -> exporter.toDocx(candidateName, version.versionNumber, version.content)
+        }
+        GeneratedCvExport(
+            versionId = version.id,
+            fileName = fileName(candidateName, version.versionNumber, format),
+            format = format,
+            storagePath = "",
+            bytes = bytes
+        )
+    }
+
     suspend fun generateAndStore(
         version: CvVersion,
         candidateName: String
