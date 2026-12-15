@@ -25,14 +25,14 @@ object CvStructuredContentEditor {
     fun updatePersonalField(content: JsonObject, key: String, value: String): JsonObject {
         val personal = (content["personal"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
         personal[key] = JsonPrimitive(value)
-        return content.toMutableMap().apply { put("personal", JsonObject(personal)) }.let(::JsonObject)
+        return content.toMutableMap().apply { put("personal", JsonObject(personal)) }.let { JsonObject(it) }
     }
 
     fun updateScalar(content: JsonObject, key: String, value: String): JsonObject =
         content.toMutableMap().apply { put(key, JsonPrimitive(value)) }.let(::JsonObject)
 
     fun updatePrimitiveArray(content: JsonObject, key: String, value: String): JsonObject {
-        val values = value.lines().map(String::trim).filter(String::isNotEmpty).map(::JsonPrimitive)
+        val values = value.lines().map(String::trim).filter(String::isNotEmpty).map { JsonPrimitive(it) }
         return content.toMutableMap().apply { put(key, JsonArray(values)) }.let(::JsonObject)
     }
 
