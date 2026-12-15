@@ -167,6 +167,15 @@ class NavigationAcceptanceTest {
         composeRule.onNodeWithText("Back to dashboard").performClick()
         composeRule.onNodeWithText("Your Radar").assertExists()
 
+        composeRule.onNodeWithText("My CVs").performClick()
+        composeRule.onNodeWithText("Create a cover letter").performClick()
+        composeRule.onNodeWithText("Cover letter creator").assertExists()
+        composeRule.onNodeWithText("Generate cover letter").assertExists()
+
+        composeRule.onNodeWithText("Applications").performClick()
+        composeRule.onNodeWithText("Applications").assertExists()
+
+        composeRule.onNodeWithText("Back to assistant").performClick()
         composeRule.onNodeWithText("Back to AI job assistant").performClick()
         composeRule.onNodeWithText(preservedMessage).assertExists()
 
