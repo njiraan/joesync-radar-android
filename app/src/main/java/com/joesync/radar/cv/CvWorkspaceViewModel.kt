@@ -32,7 +32,8 @@ data class CvWorkspaceUiState(
     val result: CvAssistantResult? = null,
     val coverLetter: CvAssistantCoverLetter? = null,
     val error: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    val pendingExport: GeneratedCvExport? = null
 )
 
 class CvWorkspaceViewModel : ViewModel() {
@@ -138,13 +139,11 @@ class CvWorkspaceViewModel : ViewModel() {
             _uiState.value = snapshot.copy(error = "Choose a saved CV version before editing.")
             return
         }
-        val content = try {
-            Json.parseToJsonElement(snapshot.editorContent) as? JsonObject
-                ?: throw IllegalArgumentException("CV content must be a JSON object.")
-        } catch (error: Exception) {
-            _uiState.value = snapshot.copy(error = error.message ?: "CV content is not valid JSON.")
-            return
-        }
+        val content = CvStructuredContentEditor.parse(snapshot.editorContent)
+            ?: run {
+                _uiState.value = snapshot.copy(error = "Review the CV fields before saving; the content is invalid.")
+                return
+            }
         val request = generation
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(working = true, error = null, message = null)
@@ -176,6 +175,66 @@ class CvWorkspaceViewModel : ViewModel() {
                 )
             }
         }
+    }
+
+    fun prepareExport(format: CvExportFormat) {
+        val snapshot = _uiState.value
+        val version = snapshot.versions.firstOrNull { it.id == snapshot.selectedVersionId }
+        if (version == null) {
+            _uiState.value = snapshot.copy(error = "Select a saved CV version before exporting.")
+            return
+        }
+        val documentTitle = snapshot.documents.firstOrNull { it.id == version.documentId }?.title.orEmpty()
+        val candidateName = version.content["personal"]?.let { personal ->
+            (personal as? kotlinx.serialization.json.JsonObject)?.get("name")
+                ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+        }.orEmpty().ifBlank { documentTitle }
+        val request = generation
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(working = true, error = null, message = null, pendingExport = null)
+            try {
+                val export = CvExportService().generateForDevice(version, candidateName, format)
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    pendingExport = export,
+                    message = "Your ${format.extension.uppercase()} is ready. Choose where to save it on this device."
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    error = error.message ?: "Could not generate the CV export."
+                )
+            }
+        }
+    }
+
+    fun savePendingExport(context: Context, destination: Uri) {
+        val export = _uiState.value.pendingExport ?: return
+        val request = generation
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(working = true, error = null)
+            try {
+                CvExportService().saveToDevice(context, destination, export)
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    pendingExport = null,
+                    message = "${export.fileName} saved on this device."
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    error = error.message ?: "Could not save the CV export."
+                )
+            }
+        }
+    }
+
+    fun cancelPendingExport() {
+        _uiState.value = _uiState.value.copy(pendingExport = null)
     }
 
     fun importSource(context: Context, uri: Uri) {
