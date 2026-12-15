@@ -240,10 +240,6 @@ fun CvWorkspacePanel(
                     }
                 }
                 OutlinedButton(onClick = { onNavigate("cv_editor") }, modifier = Modifier.fillMaxWidth()) { Text("Open CV editor") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onExportPdf, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.weight(1f)) { Text("Export PDF") }
-                    OutlinedButton(onClick = onExportDocx, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.weight(1f)) { Text("Export DOCX") }
-                }
             }
             "documents" -> {
                 Text("Saved documents", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
