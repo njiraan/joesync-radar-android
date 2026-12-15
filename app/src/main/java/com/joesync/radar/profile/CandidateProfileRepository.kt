@@ -81,8 +81,9 @@ class CandidateProfileRepository {
         val (workspaceId, userId) = currentMembership()
         val client = SupabaseClientProvider.client
         val profile = snapshot.profile
-        client.from("job_candidate_profiles").insert(
-            buildJsonObject {
+        client.from("job_candidate_profiles").upsert(
+            buildJsonArray {
+                add(buildJsonObject {
                 put("workspace_id", workspaceId)
                 put("user_id", userId)
                 put("full_name", profile.fullName.trim())
@@ -101,14 +102,16 @@ class CandidateProfileRepository {
                 put("availability", profile.availability.trim())
                 put("resume_text", profile.resumeText.trim())
                 put("updated_at", java.time.Instant.now().toString())
-            },
-            upsert = true,
+                })
+            }
+        ) {
             onConflict = "workspace_id,user_id"
-        )
+        }
 
         val explicit = snapshot.explicit
-        client.from("job_intelligence_profiles").insert(
-            buildJsonObject {
+        client.from("job_intelligence_profiles").upsert(
+            buildJsonArray {
+                add(buildJsonObject {
                 put("workspace_id", workspaceId)
                 put("user_id", userId)
                 put("explicit_preferences", explicit.toJson())
@@ -121,10 +124,11 @@ class CandidateProfileRepository {
                 put("salary_currency", explicit.salaryCurrency.uppercase().take(3))
                 put("preferred_experience_level", explicit.experienceLevel)
                 put("updated_at", java.time.Instant.now().toString())
-            },
-            upsert = true,
+                })
+            }
+        ) {
             onConflict = "workspace_id,user_id"
-        )
+        }
     }
 
     suspend fun resetLearnedPreferences() {
