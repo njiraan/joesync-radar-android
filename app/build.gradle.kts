@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.supabase.functions)
     implementation(libs.supabase.storage)
     implementation(libs.ktor.client.android)
+    implementation(libs.pdfbox.android)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
