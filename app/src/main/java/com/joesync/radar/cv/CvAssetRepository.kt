@@ -262,7 +262,7 @@ class CvAssetRepository {
         }
         val previousPath = version[column]?.jsonPrimitive?.contentOrNull.orEmpty()
         val extension = format.extension
-        val path = "$userId/cv/exports/$versionId-\${UUID.randomUUID()}.$extension"
+        val path = "$userId/cv/exports/$versionId-${UUID.randomUUID()}.$extension"
         val bucket = client.pluginManager.getPlugin(Storage).from(BUCKET)
         bucket.upload(path, bytes) { upsert = false }
 
