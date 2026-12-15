@@ -2,6 +2,9 @@ package com.joesync.radar.cv
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 data class ImportedSourceCv(
     val documentId: String,
@@ -61,10 +64,10 @@ class CvSourceImportService(
             label = "Imported source CV",
             content = content,
             isTailored = false,
-            tailoringSummary = kotlinx.serialization.json.buildJsonObject {
+            tailoringSummary = buildJsonObject {
                 put("source", "uploaded_cv")
                 put("summary", generated.summary)
-                put("questions", kotlinx.serialization.json.buildJsonArray {
+                put("questions", buildJsonArray {
                     generated.questions.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
                 })
             }
