@@ -85,7 +85,6 @@ import com.joesync.radar.cv.CvWorkspaceViewModel
 import com.joesync.radar.cv.CvWorkspaceUiState
 import com.joesync.radar.cv.CvWorkspacePanel
 import com.joesync.radar.navigation.RadarBottomNavigation
-import com.joesync.radar.navigation.CvWorkspaceLanding
 
 class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
@@ -233,7 +232,7 @@ class MainActivity : ComponentActivity() {
                     onUpdateOnboardingForm = onboardingViewModel::updateForm,
                     onSaveOnboarding = onboardingViewModel::save,
                     onRetryOnboarding = onboardingViewModel::load,
-                    onNavigate = { route -> activePage = if (route == "discover") "chat" else if (route == "applications") "saved" else route },
+                    onNavigate = { route -> activePage = if (route == "applications") "saved" else route },
                     onCvTitleChange = cvWorkspaceViewModel::updateTitle,
                     onCvLabelChange = cvWorkspaceViewModel::updateVersionLabel,
                     onCvNotesChange = cvWorkspaceViewModel::updateNotes,
@@ -361,7 +360,7 @@ internal fun JoeSyncRadarRoot(
                 .padding(scaffoldPadding)
                 .safeDrawingPadding()
                 .then(
-                    if (state.signedIn && activePage == "chat") {
+                    if (state.signedIn && activePage in listOf("chat", "discover")) {
                         Modifier
                     } else {
                         Modifier.verticalScroll(rememberScrollState())
@@ -373,7 +372,7 @@ internal fun JoeSyncRadarRoot(
                 ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (!(state.signedIn && activePage == "chat")) {
+            if (!(state.signedIn && activePage in listOf("chat", "discover"))) {
                 TextButton(onClick = onToggleTheme, modifier = Modifier.align(Alignment.End)) {
                     Text(if (darkMode) "Switch to light mode" else "Switch to dark mode")
                 }
@@ -383,7 +382,7 @@ internal fun JoeSyncRadarRoot(
             }
             when {
                 !state.initialized -> LoadingPanel()
-                state.signedIn && activePage == "chat" -> JobChatPanel(
+                state.signedIn && activePage in listOf("chat", "discover") -> JobChatPanel(
                     state = chatState,
                     onDraftChange = onUpdateChatDraft,
                     onSend = onSendChat,
