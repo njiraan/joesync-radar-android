@@ -114,10 +114,6 @@ class CvAssistantRepository {
         require(coverLetter.body.isNotBlank()) { "Cover-letter content cannot be empty." }
         require(coverLetter.body.length <= 30000) { "Cover-letter content is too long." }
         require(coverLetter.subject.length <= 300) { "Cover-letter subject is too long." }
-        require(savedJobId?.isNotBlank() == true || cvVersionId?.isNotBlank() == true) {
-            "Link the cover letter to a saved job or a CV version."
-        }
-
         val (workspaceId, userId) = currentMembership()
         val client = SupabaseClientProvider.client
 
