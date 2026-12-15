@@ -53,6 +53,7 @@ import com.clerk.api.sso.OAuthProvider
 import com.joesync.radar.auth.AuthUiState
 import com.joesync.radar.auth.AuthViewModel
 import com.joesync.radar.chat.JobChatPanel
+import com.joesync.radar.chat.JobDiscoveryPanel
 import com.joesync.radar.chat.JobChatUiState
 import com.joesync.radar.chat.JobChatViewModel
 import com.joesync.radar.dashboard.DashboardPanel
@@ -414,7 +415,7 @@ internal fun JoeSyncRadarRoot(
             }
             when {
                 !state.initialized -> LoadingPanel()
-                state.signedIn && onboardingState.completed && activePage in listOf("chat", "discover") -> JobChatPanel(
+                state.signedIn && onboardingState.completed && activePage == "chat" -> JobChatPanel(
                     state = chatState,
                     onDraftChange = onUpdateChatDraft,
                     onSend = onSendChat,
@@ -429,6 +430,13 @@ internal fun JoeSyncRadarRoot(
                     onOpenSavedJobs = onOpenSavedJobs,
                     onOpenOverview = onOpenDashboard,
                     onOpenSources = onOpenSources
+                )
+                state.signedIn && onboardingState.completed && activePage == "discover" -> JobDiscoveryPanel(
+                    state = chatState,
+                    onOpenAssistant = onOpenChat,
+                    onSaveOpportunity = onSaveOpportunity,
+                    onRejectOpportunity = onRejectOpportunity,
+                    onUpdateOpportunityStage = onUpdateOpportunityStage
                 )
                 state.signedIn && onboardingState.completed && (activePage == "cvs" || activePage.startsWith("cv_") || activePage == "documents") -> CvWorkspacePanel(
                     page = activePage,
