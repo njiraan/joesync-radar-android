@@ -173,7 +173,7 @@ class CvRepository {
         val (workspaceId, userId) = currentMembership()
         val client = SupabaseClientProvider.client
         client.from("job_cv_documents").update({
-            put("is_master", false)
+            set("is_master", false)
             put("updated_at", Instant.now().toString())
         }) {
             filter {
