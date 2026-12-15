@@ -290,6 +290,8 @@ class MainActivity : ComponentActivity() {
                     onCvTailor = cvWorkspaceViewModel::tailorCv,
                     onCvGenerateLetter = cvWorkspaceViewModel::generateCoverLetter,
                     onCvSaveLetter = cvWorkspaceViewModel::saveCoverLetter,
+                    onCvExportPdf = { cvWorkspaceViewModel.prepareExport(CvExportFormat.PDF) },
+                    onCvExportDocx = { cvWorkspaceViewModel.prepareExport(CvExportFormat.DOCX) },
                     onCvLoad = cvWorkspaceViewModel::load,
                     onUploadAvatar = { avatarPicker.launch("image/*") },
                     onUploadCvPortrait = { cvPortraitPicker.launch("image/*") }
@@ -388,6 +390,8 @@ internal fun JoeSyncRadarRoot(
     onCvTailor: () -> Unit,
     onCvGenerateLetter: () -> Unit,
     onCvSaveLetter: () -> Unit,
+    onCvExportPdf: () -> Unit,
+    onCvExportDocx: () -> Unit,
     onCvLoad: () -> Unit,
     onUploadAvatar: () -> Unit,
     onUploadCvPortrait: () -> Unit
@@ -486,8 +490,8 @@ internal fun JoeSyncRadarRoot(
                     onTailorCv = onCvTailor,
                     onGenerateLetter = onCvGenerateLetter,
                     onSaveLetter = onCvSaveLetter,
-                    onExportPdf = { cvWorkspaceViewModel.prepareExport(CvExportFormat.PDF) },
-                    onExportDocx = { cvWorkspaceViewModel.prepareExport(CvExportFormat.DOCX) }
+                    onExportPdf = onCvExportPdf,
+                    onExportDocx = onCvExportDocx
                 )
                 state.signedIn && onboardingState.completed && activePage == "saved" -> SavedJobsPanel(
                     state = savedJobsState,
