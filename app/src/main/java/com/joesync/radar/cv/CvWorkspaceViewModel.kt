@@ -5,6 +5,8 @@ import android.net.Uri
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +22,7 @@ data class CvWorkspaceUiState(
     val selectedDocumentId: String? = null,
     val versions: List<CvVersion> = emptyList(),
     val selectedVersionId: String? = null,
+    val editorContent: String = "",
     val cvTitle: String = "My master CV",
     val versionLabel: String = "Master CV",
     val notes: String = "",
@@ -111,7 +114,65 @@ class CvWorkspaceViewModel : ViewModel() {
         }
     }
 
-    fun selectVersion(id: String) { _uiState.value = _uiState.value.copy(selectedVersionId = id) }
+    fun selectVersion(id: String) {
+        val version = _uiState.value.versions.firstOrNull { it.id == id }
+        _uiState.value = _uiState.value.copy(
+            selectedVersionId = id,
+            editorContent = version?.content?.toString().orEmpty()
+        )
+    }
+
+    fun updateEditorContent(value: String) {
+        _uiState.value = _uiState.value.copy(editorContent = value, error = null)
+    }
+
+    fun saveEditedVersion() {
+        val snapshot = _uiState.value
+        val documentId = snapshot.selectedDocumentId
+        val version = snapshot.versions.firstOrNull { it.id == snapshot.selectedVersionId }
+        if (documentId.isNullOrBlank() || version == null) {
+            _uiState.value = snapshot.copy(error = "Choose a saved CV version before editing.")
+            return
+        }
+        val content = try {
+            Json.parseToJsonElement(snapshot.editorContent) as? JsonObject
+                ?: throw IllegalArgumentException("CV content must be a JSON object.")
+        } catch (error: Exception) {
+            _uiState.value = snapshot.copy(error = error.message ?: "CV content is not valid JSON.")
+            return
+        }
+        val request = generation
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(working = true, error = null, message = null)
+            try {
+                withContext(Dispatchers.IO) {
+                    documents.saveVersion(
+                        documentId = documentId,
+                        label = "Edited version",
+                        content = content,
+                        isTailored = version.isTailored,
+                        tailoringSummary = version.tailoringSummary,
+                        savedJobId = version.savedJobId,
+                        includesCvPhoto = version.includesCvPhoto
+                    )
+                }
+                if (request == generation) {
+                    _uiState.value = _uiState.value.copy(
+                        working = false,
+                        message = "Your edits were saved as a new immutable CV version."
+                    )
+                    load()
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    error = error.message ?: "Could not save the edited CV."
+                )
+            }
+        }
+    }
 
     fun importSource(context: Context, uri: Uri) {
         val request = generation
