@@ -28,7 +28,9 @@ fun CandidateProfilePanel(
     onPreferencesChange: (JobPreferences) -> Unit,
     onSave: () -> Unit,
     onResetLearning: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onUploadAvatar: () -> Unit,
+    onUploadCvPortrait: () -> Unit
 ) {
     val profile = state.snapshot.profile
     val preferences = state.snapshot.explicit
@@ -44,6 +46,10 @@ fun CandidateProfilePanel(
             OutlinedButton(onClick = onOpenSettings) { Text("Settings") }
         }
         Text("Candidate profile", style = MaterialTheme.typography.headlineSmall)
+        Text(if (profile.avatarStoragePath.isBlank()) "No profile photo uploaded" else "Profile photo stored privately", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onUploadAvatar, enabled = !state.saving) { Text("Upload profile photo") }
+        Text(if (profile.cvPhotoStoragePath.isBlank()) "No CV portrait uploaded" else "CV portrait stored privately", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onUploadCvPortrait, enabled = !state.saving) { Text("Upload CV portrait") }
         Text("Your professional details help qualify roles accurately.")
         if (state.loading) CircularProgressIndicator()
         ProfileField("Full name", profile.fullName) { onProfileChange(profile.copy(fullName = it)) }
