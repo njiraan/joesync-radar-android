@@ -25,7 +25,9 @@ data class CandidateProfile(
     val salaryMax: String = "",
     val salaryCurrency: String = "USD",
     val availability: String = "",
-    val resumeText: String = ""
+    val resumeText: String = "",
+    val avatarStoragePath: String = "",
+    val cvPhotoStoragePath: String = ""
 )
 
 data class JobPreferences(
@@ -101,6 +103,8 @@ class CandidateProfileRepository {
                 put("salary_currency", snapshot.explicit.salaryCurrency.uppercase().take(3))
                 put("availability", profile.availability.trim())
                 put("resume_text", profile.resumeText.trim())
+                put("avatar_storage_path", profile.avatarStoragePath.ifBlank { null })
+                put("cv_photo_storage_path", profile.cvPhotoStoragePath.ifBlank { null })
                 put("updated_at", java.time.Instant.now().toString())
                 })
             }
@@ -174,7 +178,9 @@ private fun JsonObject.toCandidateProfile() = CandidateProfile(
     salaryMax = stringValue("salary_max"),
     salaryCurrency = stringValue("salary_currency").ifBlank { "USD" },
     availability = stringValue("availability"),
-    resumeText = stringValue("resume_text")
+    resumeText = stringValue("resume_text"),
+    avatarStoragePath = stringValue("avatar_storage_path"),
+    cvPhotoStoragePath = stringValue("cv_photo_storage_path")
 )
 
 private fun JsonObject.toJobPreferences() = JobPreferences(
