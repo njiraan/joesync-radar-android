@@ -16,6 +16,7 @@ data class CvWorkspaceUiState(
     val loading: Boolean = false,
     val working: Boolean = false,
     val documents: List<CvDocument> = emptyList(),
+    val savedDrafts: List<CvSavedDraft> = emptyList(),
     val selectedDocumentId: String? = null,
     val versions: List<CvVersion> = emptyList(),
     val selectedVersionId: String? = null,
@@ -49,6 +50,7 @@ class CvWorkspaceViewModel : ViewModel() {
             _uiState.value = _uiState.value.copy(loading = true, error = null)
             try {
                 val rows = withContext(Dispatchers.IO) { documents.loadDocuments() }
+                val drafts = withContext(Dispatchers.IO) { documents.loadSavedDrafts() }
                 if (request == generation) {
                     val selectedId = _uiState.value.selectedDocumentId?.takeIf { id -> rows.any { it.id == id } }
                         ?: rows.firstOrNull { it.isMaster }?.id
@@ -56,6 +58,7 @@ class CvWorkspaceViewModel : ViewModel() {
                     _uiState.value = _uiState.value.copy(
                         loading = false,
                         documents = rows,
+                        savedDrafts = drafts,
                         selectedDocumentId = selectedId
                     )
                     selectedId?.let(::selectDocument)
