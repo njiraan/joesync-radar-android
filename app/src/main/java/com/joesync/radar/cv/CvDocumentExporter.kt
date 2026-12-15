@@ -73,7 +73,7 @@ class CvDocumentExporter {
         }
 
         fun drawTextLine(text: String, paint: Paint, lineHeight: Float) {
-            var remaining = text
+            var remaining = text.replace('\n', ' ').replace('\r', ' ')
             if (remaining.isBlank()) {
                 y += lineHeight
                 return
@@ -168,9 +168,6 @@ class CvDocumentExporter {
     fun formatContent(candidateName: String, content: JsonObject): List<CvExportLine> {
         val lines = mutableListOf<CvExportLine>()
         val personal = content["personal"] as? JsonObject
-        val name = candidateName.ifBlank {
-            personal?.stringField("name").orEmpty()
-        }
         val contact = listOfNotNull(
             personal?.stringField("email"),
             personal?.stringField("phone"),
@@ -198,6 +195,9 @@ class CvDocumentExporter {
                 lines += CvExportLine(title, heading = true)
                 lines += nonEmpty
             }
+        }
+        require(lines.size <= MAX_EXPORT_LINES && lines.sumOf { it.text.length } <= MAX_EXPORT_CHARACTERS) {
+            "This CV is too large to export. Shorten the content and try again."
         }
         return lines
     }
@@ -241,7 +241,7 @@ class CvDocumentExporter {
     }
 
     private fun String.xmlEscape(): String = buildString {
-        this@xmlEscape.forEach { char ->
+        this@xmlEscape.filter { it.code >= 0x20 || it in "\t\n\r" }.forEach { char ->
             append(
                 when (char) {
                     '&' -> "&amp;"
@@ -275,6 +275,8 @@ class CvDocumentExporter {
         const val BODY_TEXT_SIZE = 10f
         const val SECTION_LINE_HEIGHT = 17f
         const val BODY_LINE_HEIGHT = 14f
+        const val MAX_EXPORT_LINES = 2_500
+        const val MAX_EXPORT_CHARACTERS = 150_000
 
         val SECTION_TITLES = mapOf(
             "summary" to "Professional Summary",
