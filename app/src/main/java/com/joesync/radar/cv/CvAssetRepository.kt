@@ -259,7 +259,7 @@ private fun ByteArray.matchesImageSignature(mimeType: String): Boolean = when (m
     "image/jpeg", "image/jpg" ->
         size >= 3 && this[0] == 0xFF.toByte() && this[1] == 0xD8.toByte() && this[2] == 0xFF.toByte()
     "image/png" ->
-        size >= 8 && contentEquals(byteArrayOf(
+        size >= 8 && copyOfRange(0, 8).contentEquals(byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
         ))
     "image/webp" ->
