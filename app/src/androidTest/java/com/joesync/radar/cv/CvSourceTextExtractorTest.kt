@@ -8,6 +8,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -27,10 +28,24 @@ class CvSourceTextExtractorTest {
               </w:body>
             </w:document>
         """.trimIndent()
-        val extracted = CvSourceTextExtractor(context).extract(DOCX_MIME_TYPE, docx(xml))
+
         assertEquals(
             "Jonathan Sakanwi\nElectrical and Electronics Engineer",
-            extracted
+            CvSourceTextExtractor(context).extract(DOCX_MIME_TYPE, docx(xml))
+        )
+    }
+
+    @Test
+    fun decodesXmlEntitiesInDocxText() = runBlocking {
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body><w:p><w:r><w:t>Research &amp; Development</w:t></w:r></w:p></w:body>
+            </w:document>
+        """.trimIndent()
+
+        assertEquals(
+            "Research & Development",
+            CvSourceTextExtractor(context).extract(DOCX_MIME_TYPE, docx(xml))
         )
     }
 
@@ -43,11 +58,42 @@ class CvSourceTextExtractorTest {
         }
     }
 
-    private fun docx(documentXml: String): ByteArray {
+    @Test
+    fun rejectsInvalidPdfSignature() = runBlocking {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                CvSourceTextExtractor(context).extract("application/pdf", "not a pdf".encodeToByteArray())
+            }
+        }
+    }
+
+    @Test
+    fun rejectsDocxWithoutMainDocumentPart() = runBlocking {
+        val bytes = zip("word/styles.xml", "<w:styles/>")
+        assertThrows(IOException::class.java) {
+            runBlocking {
+                CvSourceTextExtractor(context).extract(DOCX_MIME_TYPE, bytes)
+            }
+        }
+    }
+
+    @Test
+    fun rejectsEmptySourceFile() = runBlocking {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                CvSourceTextExtractor(context).extract(DOCX_MIME_TYPE, byteArrayOf())
+            }
+        }
+    }
+
+    private fun docx(documentXml: String): ByteArray =
+        zip("word/document.xml", documentXml)
+
+    private fun zip(entryName: String, entryContent: String): ByteArray {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
-            zip.putNextEntry(ZipEntry("word/document.xml"))
-            zip.write(documentXml.toByteArray(Charsets.UTF_8))
+            zip.putNextEntry(ZipEntry(entryName))
+            zip.write(entryContent.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
         }
         return output.toByteArray()
