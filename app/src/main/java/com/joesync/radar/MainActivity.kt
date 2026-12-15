@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -80,6 +81,8 @@ import com.joesync.radar.profile.CandidateProfileUiState
 import com.joesync.radar.profile.CandidateProfilePanel
 import com.joesync.radar.profile.CandidateProfileViewModel
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
+import com.joesync.radar.navigation.RadarBottomNavigation
+import com.joesync.radar.navigation.CvWorkspaceLanding
 
 class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
@@ -221,7 +224,8 @@ class MainActivity : ComponentActivity() {
                     onInspectLiveSchemas = sourcesViewModel::inspectLiveSchemas,
                     onUpdateOnboardingForm = onboardingViewModel::updateForm,
                     onSaveOnboarding = onboardingViewModel::save,
-                    onRetryOnboarding = onboardingViewModel::load
+                    onRetryOnboarding = onboardingViewModel::load,
+                    onNavigate = { route -> activePage = if (route == "discover") "chat" else if (route == "applications") "saved" else route }
                 )
             }
         }
@@ -296,15 +300,28 @@ internal fun JoeSyncRadarRoot(
     onInspectLiveSchemas: () -> Unit,
     onUpdateOnboardingForm: (WorkspaceOnboardingForm) -> Unit,
     onSaveOnboarding: () -> Unit,
-    onRetryOnboarding: () -> Unit
+    onRetryOnboarding: () -> Unit,
+    onNavigate: (String) -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                if (state.signedIn && onboardingState.completed) {
+                    RadarBottomNavigation(
+                        selectedRoute = activePage,
+                        onNavigate = onNavigate
+                    )
+                }
+            }
+        ) { scaffoldPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(scaffoldPadding)
                 .safeDrawingPadding()
                 .then(
                     if (state.signedIn && activePage == "chat") {
@@ -344,6 +361,11 @@ internal fun JoeSyncRadarRoot(
                     onOpenSavedJobs = onOpenSavedJobs,
                     onOpenOverview = onOpenDashboard,
                     onOpenSources = onOpenSources
+                )
+                state.signedIn && onboardingState.completed && activePage == "cvs" -> CvWorkspaceLanding(
+                    onCreateCv = { onNavigate("cv_create") },
+                    onOpenDocuments = { onNavigate("documents") },
+                    onOpenApplications = { onNavigate("applications") }
                 )
                 state.signedIn && onboardingState.completed && activePage == "saved" -> SavedJobsPanel(
                     state = savedJobsState,
@@ -391,6 +413,13 @@ internal fun JoeSyncRadarRoot(
                     onInspectLiveSchemas = onInspectLiveSchemas,
                     onBack = onBackFromSources
                 )
+                state.signedIn && !onboardingState.completed -> WorkspaceOnboardingPanel(
+                    state = onboardingState,
+                    onFormChange = onUpdateOnboardingForm,
+                    onSave = onSaveOnboarding,
+                    onRetry = onRetryOnboarding,
+                    onSignOut = onSignOut
+                )
                 state.signedIn -> DashboardPanel(
                     state = dashboardState,
                     onRefresh = onRefreshDashboard,
@@ -400,13 +429,6 @@ internal fun JoeSyncRadarRoot(
                     onOpenQueries = onOpenQueryLibrary,
                     onOpenProviderSettings = onOpenProviderSettings,
                     onOpenCandidateProfile = onOpenCandidateProfile
-                )
-                state.signedIn -> WorkspaceOnboardingPanel(
-                    state = onboardingState,
-                    onFormChange = onUpdateOnboardingForm,
-                    onSave = onSaveOnboarding,
-                    onRetry = onRetryOnboarding,
-                    onSignOut = onSignOut
                 )
                 else -> AuthPanel(
                     state = state,
@@ -426,6 +448,7 @@ internal fun JoeSyncRadarRoot(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
         }
     }
 }
