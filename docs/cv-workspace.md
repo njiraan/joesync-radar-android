@@ -4,7 +4,9 @@
 
 - Applied migrations: `20261214010756_ai_model_registry_and_agent_routes`, `20261215103000_cv_workspace_and_private_assets`, and `20261215140000_cv_version_atomicity_and_immutability`.
 - Deployed Edge Functions: `ai-model-catalog`, `provider-credentials`, and `cv-assistant` (active).
-- Clerk Android package `com.joesync.radar` is registered in both development and production instances; production Native API is enabled.
+- Clerk Android package `com.joesync.radar` is registered in both development and production instances; Native API is enabled in both, and the production session token now includes the required `role: authenticated` claim.
+- The production Clerk domain has DNS verified, but the account-portal host still reports incomplete TLS; complete that before production sign-in acceptance.
+- The AI registry tables are present but intentionally have no active model routes yet. Do not enable a model unless current zero-cost pricing evidence meets the free-only routing policy.
 - The private `joesync-user-assets` bucket and required Edge Function secrets are still outstanding. Do not treat CV uploads or AI CV workflows as live until these are configured and smoke-tested.
 
 This document defines the CV and application-document feature set being added alongside the conversational job assistant. It is not a claim that the feature is already deployed or complete.
