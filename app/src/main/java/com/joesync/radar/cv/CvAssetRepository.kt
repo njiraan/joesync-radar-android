@@ -68,6 +68,9 @@ class CvAssetRepository {
         } ?: throw IOException("The selected image could not be opened.")
 
         if (bytes.isEmpty()) throw IllegalArgumentException("The selected image is empty.")
+        require(bytes.matchesImageSignature(mimeType)) {
+            "The selected file does not match its declared image format."
+        }
 
         val (workspaceId, userId) = currentMembership()
         val column = when (kind) {
@@ -135,6 +138,9 @@ class CvAssetRepository {
             MAX_DOCUMENT_BYTES
         )
         if (bytes.isEmpty()) throw IllegalArgumentException("The selected CV is empty.")
+        require(bytes.matchesDocumentSignature(extension)) {
+            "The selected file does not contain a valid $extension document signature."
+        }
 
         val (workspaceId, userId) = currentMembership()
         val client = SupabaseClientProvider.client
@@ -247,4 +253,41 @@ private fun readBounded(input: java.io.InputStream, maxBytes: Int): ByteArray = 
         output.write(buffer, 0, count)
     }
     output.toByteArray()
+}
+
+private fun ByteArray.matchesImageSignature(mimeType: String): Boolean = when (mimeType.lowercase()) {
+    "image/jpeg", "image/jpg" ->
+        size >= 3 && this[0] == 0xFF.toByte() && this[1] == 0xD8.toByte() && this[2] == 0xFF.toByte()
+    "image/png" ->
+        size >= 8 && contentEquals(byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
+        ))
+    "image/webp" ->
+        size >= 12 &&
+            this[0] == 'R'.code.toByte() &&
+            this[1] == 'I'.code.toByte() &&
+            this[2] == 'F'.code.toByte() &&
+            this[3] == 'F'.code.toByte() &&
+            this[8] == 'W'.code.toByte() &&
+            this[9] == 'E'.code.toByte() &&
+            this[10] == 'B'.code.toByte() &&
+            this[11] == 'P'.code.toByte()
+    else -> false
+}
+
+private fun ByteArray.matchesDocumentSignature(extension: String): Boolean = when (extension) {
+    "pdf" -> {
+        val marker = "%PDF-".encodeToByteArray()
+        val searchLimit = minOf(size, 1024)
+        (0..(searchLimit - marker.size).coerceAtLeast(-1)).any { offset ->
+            copyOfRange(offset, offset + marker.size).contentEquals(marker)
+        }
+    }
+    "docx" ->
+        size >= 4 &&
+            this[0] == 'P'.code.toByte() &&
+            this[1] == 'K'.code.toByte() &&
+            this[2] == 0x03.toByte() &&
+            this[3] == 0x04.toByte()
+    else -> false
 }
