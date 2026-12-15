@@ -52,7 +52,9 @@ fun CvWorkspacePanel(
     onSaveVersion: () -> Unit,
     onTailorCv: () -> Unit,
     onGenerateLetter: () -> Unit,
-    onSaveLetter: () -> Unit
+    onSaveLetter: () -> Unit,
+    onExportPdf: () -> Unit,
+    onExportDocx: () -> Unit
 ) {
     var selectedTemplate by rememberSaveable { mutableStateOf("Minimal") }
     Column(
@@ -198,16 +200,21 @@ fun CvWorkspacePanel(
                         Text((if (version.id == state.selectedVersionId) "Selected · " else "") + version.label + " · v" + version.versionNumber)
                     }
                 }
-                OutlinedTextField(
-                    value = state.editorContent,
-                    onValueChange = onEditorContentChange,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp),
-                    label = { Text("Structured CV content (JSON)") },
-                    minLines = 10,
-                    maxLines = 24
+                CvStructuredEditor(
+                    contentText = state.editorContent,
+                    onContentChange = onEditorContentChange
                 )
                 Button(onClick = onSaveEditedVersion, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.fillMaxWidth()) {
                     Text(if (state.working) "Saving…" else "Save as new CV version")
+                }
+                Text("Export the selected saved version. Files are generated on-device and do not require cloud storage.", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onExportPdf, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.weight(1f)) {
+                        Text("Export PDF")
+                    }
+                    OutlinedButton(onClick = onExportDocx, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.weight(1f)) {
+                        Text("Export DOCX")
+                    }
                 }
             }
             "cv_preview" -> {
@@ -229,6 +236,10 @@ fun CvWorkspacePanel(
                     }
                 }
                 OutlinedButton(onClick = { onNavigate("cv_editor") }, modifier = Modifier.fillMaxWidth()) { Text("Open CV editor") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onExportPdf, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.weight(1f)) { Text("Export PDF") }
+                    OutlinedButton(onClick = onExportDocx, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.weight(1f)) { Text("Export DOCX") }
+                }
             }
             "documents" -> {
                 Text("Saved documents", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
