@@ -123,3 +123,11 @@ These are backend/domain and file-generation foundations. The UI still needs to 
 - The source text is treated as untrusted evidence, not instructions. The model is explicitly told to preserve supported facts and leave uncertain or missing information for user review.
 - If AI structuring fails after the original upload, the source file remains attached to the CV document so it is not lost; no CV version is saved until a non-empty structured result is returned.
 - Import is a domain/service capability only. Screen wiring remains deferred until the Google Stitch design is supplied.
+
+
+### Source import recovery
+
+- If AI structuring fails after upload, the source file remains attached to its CV document and no incomplete CV version is created.
+- `CvSourceImportService.retry(context, documentId)` now reloads the owned CV document, downloads its original source through the authenticated private-asset path, re-extracts the PDF/DOCX text locally, and reruns AI structuring.
+- A successful retry creates the next immutable CV version on the same document; it does not duplicate the document or replace/delete the original source asset.
+- Recovery requires the private Storage bucket and corresponding migration/policies to be configured before live use.
