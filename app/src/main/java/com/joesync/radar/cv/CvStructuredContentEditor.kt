@@ -51,7 +51,7 @@ object CvStructuredContentEditor {
 
     fun addObject(content: JsonObject, section: String): JsonObject {
         val items = (content[section] as? JsonArray)?.toMutableList() ?: mutableListOf()
-        val fields = when (section) {
+        val fields: Map<String, JsonElement> = when (section) {
             "experience" -> linkedMapOf(
                 "role" to JsonPrimitive(""),
                 "employer" to JsonPrimitive(""),
