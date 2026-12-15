@@ -79,7 +79,7 @@ class CandidateProfileValidatorTest {
 
     @Test
     fun rejectsMalformedCurrencyCodes() {
-        listOf("US", "123", "USDD", "U$D").forEach { value ->
+        listOf("US", "123", "USDD", "U\$D").forEach { value ->
             val snapshot = ProfileSnapshot(
                 explicit = JobPreferences(salaryCurrency = value)
             )
