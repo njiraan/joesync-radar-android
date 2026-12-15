@@ -112,6 +112,12 @@ class MainActivity : ComponentActivity() {
             val cvSourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 uri?.let { cvWorkspaceViewModel.importSource(context, it) }
             }
+            val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                uri?.let { candidateProfileViewModel.uploadProfileImage(context, it) }
+            }
+            val cvPortraitPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                uri?.let { candidateProfileViewModel.uploadCvPortrait(context, it) }
+            }
             val state by authViewModel.uiState.collectAsStateWithLifecycle()
             val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
             val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
@@ -258,7 +264,9 @@ class MainActivity : ComponentActivity() {
                     onCvTailor = cvWorkspaceViewModel::tailorCv,
                     onCvGenerateLetter = cvWorkspaceViewModel::generateCoverLetter,
                     onCvSaveLetter = cvWorkspaceViewModel::saveCoverLetter,
-                    onCvLoad = cvWorkspaceViewModel::load
+                    onCvLoad = cvWorkspaceViewModel::load,
+                    onUploadAvatar = { avatarPicker.launch("image/*") },
+                    onUploadCvPortrait = { cvPortraitPicker.launch("image/*") }
                 )
             }
         }
@@ -350,7 +358,9 @@ internal fun JoeSyncRadarRoot(
     onCvTailor: () -> Unit,
     onCvGenerateLetter: () -> Unit,
     onCvSaveLetter: () -> Unit,
-    onCvLoad: () -> Unit
+    onCvLoad: () -> Unit,
+    onUploadAvatar: () -> Unit,
+    onUploadCvPortrait: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -463,7 +473,9 @@ internal fun JoeSyncRadarRoot(
                     onPreferencesChange = onUpdateExplicitPreferences,
                     onSave = onSaveCandidateProfile,
                     onResetLearning = onResetLearnedPreferences,
-                    onOpenSettings = { onNavigate("settings") }
+                    onOpenSettings = { onNavigate("settings") },
+                    onUploadAvatar = onUploadAvatar,
+                    onUploadCvPortrait = onUploadCvPortrait
                 )
                 state.signedIn && onboardingState.completed && activePage == "settings" -> SettingsPanel(
                     darkMode = darkMode,
