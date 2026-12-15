@@ -72,11 +72,11 @@ CREATE TABLE IF NOT EXISTS public.job_cv_versions (
   CONSTRAINT job_cv_versions_source_version_owner_fk
     FOREIGN KEY (source_version_id, workspace_id, user_id)
     REFERENCES public.job_cv_versions (id, workspace_id, user_id)
-    ON DELETE SET NULL,
+    ON DELETE SET NULL (source_version_id),
   CONSTRAINT job_cv_versions_saved_job_owner_fk
     FOREIGN KEY (saved_job_id, workspace_id, user_id)
     REFERENCES public.saved_jobs (id, workspace_id, user_id)
-    ON DELETE SET NULL,
+    ON DELETE SET NULL (saved_job_id),
   CONSTRAINT job_cv_versions_pdf_path_shape
     CHECK (pdf_storage_path IS NULL OR
       pdf_storage_path ~ '^[0-9a-f-]{36}/cv/[A-Za-z0-9._/-]+\.pdf$'),
@@ -99,7 +99,7 @@ ALTER TABLE public.job_application_drafts
   ADD CONSTRAINT job_application_drafts_cv_version_owner_fk
   FOREIGN KEY (cv_version_id, workspace_id, user_id)
   REFERENCES public.job_cv_versions (id, workspace_id, user_id)
-  ON DELETE SET NULL;
+  ON DELETE SET NULL (cv_version_id);
 
 COMMENT ON COLUMN public.job_application_drafts.cv_version_id IS
   'Optional CV version used to create this application draft or cover letter.';
