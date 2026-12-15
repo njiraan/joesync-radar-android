@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
                 if (state.userId != null && activePage == "queries") queryLibraryViewModel.load()
                 if (state.userId != null && activePage == "profile") candidateProfileViewModel.load()
                 if (state.userId != null && activePage == "providers") providerSettingsViewModel.load()
-                if (state.userId != null && onboardingState.completed && (activePage == "cvs" || activePage.startsWith("cv_") || activePage == "documents")) cvWorkspaceViewModel.load()
+                if (state.userId != null && onboardingState.completed && (activePage == "cvs" || activePage.startsWith("cv_") || activePage == "documents" || activePage == "cover_letter")) cvWorkspaceViewModel.load()
             }
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
@@ -381,7 +381,11 @@ internal fun JoeSyncRadarRoot(
             bottomBar = {
                 if (state.signedIn && onboardingState.completed) {
                     RadarBottomNavigation(
-                        selectedRoute = activePage,
+                        selectedRoute = when {
+                            activePage.startsWith("cv_") || activePage == "cover_letter" || activePage == "documents" -> "cvs"
+                            activePage == "settings" || activePage == "providers" -> "profile"
+                            else -> activePage
+                        },
                         onNavigate = onNavigate
                     )
                 }
@@ -438,7 +442,7 @@ internal fun JoeSyncRadarRoot(
                     onRejectOpportunity = onRejectOpportunity,
                     onUpdateOpportunityStage = onUpdateOpportunityStage
                 )
-                state.signedIn && onboardingState.completed && (activePage == "cvs" || activePage.startsWith("cv_") || activePage == "documents") -> CvWorkspacePanel(
+                state.signedIn && onboardingState.completed && (activePage == "cvs" || activePage.startsWith("cv_") || activePage == "documents" || activePage == "cover_letter") -> CvWorkspacePanel(
                     page = activePage,
                     state = cvWorkspaceState,
                     onBack = { onNavigate("cvs") },
