@@ -228,3 +228,52 @@ Deno.test("search plan preserves user-specified careers outside the default exam
     throw new Error("The search planner must preserve user-provided technical keywords.");
   }
 });
+
+Deno.test("explicit preferences outrank conflicting learned signals during search planning", () => {
+  const profile = buildCandidateJobContext({}, {
+    explicit_preferences: {
+      preferredCategories: ["Virtual Assistant"],
+      excludedCategories: ["Commission-only sales"],
+      preferredCountries: ["GB"],
+    },
+    learned_preferences: {
+      preferred_role: "Backend Developer",
+      preferred_country: "US",
+    },
+  });
+  const plan = normalizeJobSearchPlan({
+    job_categories: [],
+    countries: ["US", "GB", "DE", "FR", "NL"],
+  }, profile);
+
+  if (plan.job_categories.join(",") !== "Virtual Assistant") {
+    throw new Error("A learned role signal must not override an explicit preferred category.");
+  }
+  if (plan.countries.join(",") !== "GB") {
+    throw new Error("A learned country signal must not override an explicit country preference.");
+  }
+  if (plan.excluded_categories.join(",") !== "Commission-only sales") {
+    throw new Error("Explicit exclusions must remain authoritative.");
+  }
+  if (profile.learned_preferences.preferred_role !== "Backend Developer") {
+    throw new Error("Learned signals should remain visible as separate context.");
+  }
+});
+
+Deno.test("learned signals are not silently promoted into explicit search constraints", () => {
+  const profile = buildCandidateJobContext({}, {
+    learned_preferences: {
+      preferred_role: "Backend Developer",
+      preferred_country: "US",
+    },
+  });
+  const plan = normalizeJobSearchPlan({ job_categories: [], countries: [] }, profile);
+
+  if (plan.job_categories.length !== 0) {
+    throw new Error("A learned role must not become an explicit category without user confirmation.");
+  }
+  if (plan.countries.join(",") !== "US,GB,DE,FR,NL") {
+    throw new Error("Learned country signals must not silently replace the approved default markets.");
+  }
+});
+
