@@ -84,6 +84,7 @@ import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 import com.joesync.radar.cv.CvWorkspaceViewModel
 import com.joesync.radar.cv.CvWorkspaceUiState
 import com.joesync.radar.cv.CvWorkspacePanel
+import com.joesync.radar.settings.SettingsPanel
 import com.joesync.radar.navigation.RadarBottomNavigation
 
 class MainActivity : ComponentActivity() {
@@ -448,7 +449,15 @@ internal fun JoeSyncRadarRoot(
                     onProfileChange = onUpdateCandidateProfile,
                     onPreferencesChange = onUpdateExplicitPreferences,
                     onSave = onSaveCandidateProfile,
-                    onResetLearning = onResetLearnedPreferences
+                    onResetLearning = onResetLearnedPreferences,
+                    onOpenSettings = { onNavigate("settings") }
+                )
+                state.signedIn && onboardingState.completed && activePage == "settings" -> SettingsPanel(
+                    darkMode = darkMode,
+                    onToggleTheme = onToggleTheme,
+                    onOpenProviders = onOpenProviderSettings,
+                    onSignOut = onSignOut,
+                    onBack = { onNavigate("profile") }
                 )
                 state.signedIn && onboardingState.completed && activePage == "providers" -> ProviderSettingsPanel(
                     state = providerSettingsState,
