@@ -230,7 +230,11 @@ class CvDocumentExporter {
         }
     }
 
-    private fun exportName(candidateName: String, content: JsonObject): String =\n        candidateName.ifBlank { (content["personal"] as? JsonObject)?.stringField("name").orEmpty() }\n            .ifBlank { "Curriculum Vitae" }\n\n    private fun StringBuilder.appendParagraph(text: String, style: String?) {
+    private fun exportName(candidateName: String, content: JsonObject): String =
+        candidateName.ifBlank { (content["personal"] as? JsonObject)?.stringField("name").orEmpty() }
+            .ifBlank { "Curriculum Vitae" }
+
+    private fun StringBuilder.appendParagraph(text: String, style: String?) {
         append("<w:p>")
         if (style != null) append("""<w:pPr><w:pStyle w:val="$style"/></w:pPr>""")
         append("<w:r><w:t xml:space=\"preserve\">")
