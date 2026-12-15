@@ -77,6 +77,18 @@ object CvStructuredContentEditor {
                 "issuer" to JsonPrimitive(""),
                 "date" to JsonPrimitive("")
             )
+            "skills" -> linkedMapOf(
+                "name" to JsonPrimitive(""),
+                "details" to JsonPrimitive("")
+            )
+            "languages" -> linkedMapOf(
+                "language" to JsonPrimitive(""),
+                "proficiency" to JsonPrimitive("")
+            )
+            "achievements" -> linkedMapOf(
+                "title" to JsonPrimitive(""),
+                "details" to JsonPrimitive("")
+            )
             else -> return content
         }
         items.add(JsonObject(fields))
