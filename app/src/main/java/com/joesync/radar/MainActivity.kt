@@ -88,6 +88,7 @@ import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 import com.joesync.radar.cv.CvWorkspaceViewModel
 import com.joesync.radar.cv.CvWorkspaceUiState
 import com.joesync.radar.cv.CvWorkspacePanel
+import com.joesync.radar.cv.CvExportFormat
 import com.joesync.radar.settings.SettingsPanel
 import com.joesync.radar.navigation.RadarBottomNavigation
 
@@ -113,6 +114,18 @@ class MainActivity : ComponentActivity() {
             val cvSourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 uri?.let { cvWorkspaceViewModel.importSource(context, it) }
             }
+            val cvPdfExportPicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument(CvExportFormat.PDF.mimeType)
+            ) { uri ->
+                if (uri == null) cvWorkspaceViewModel.cancelPendingExport()
+                else cvWorkspaceViewModel.savePendingExport(context, uri)
+            }
+            val cvDocxExportPicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument(CvExportFormat.DOCX.mimeType)
+            ) { uri ->
+                if (uri == null) cvWorkspaceViewModel.cancelPendingExport()
+                else cvWorkspaceViewModel.savePendingExport(context, uri)
+            }
             val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                 uri?.let { candidateProfileViewModel.uploadProfileImage(context, it) }
             }
@@ -130,6 +143,13 @@ class MainActivity : ComponentActivity() {
             val providerSettingsState by providerSettingsViewModel.uiState.collectAsStateWithLifecycle()
             val candidateProfileState by candidateProfileViewModel.uiState.collectAsStateWithLifecycle()
             val cvWorkspaceState by cvWorkspaceViewModel.uiState.collectAsStateWithLifecycle()
+            LaunchedEffect(cvWorkspaceState.pendingExport?.fileName) {
+                val pending = cvWorkspaceState.pendingExport ?: return@LaunchedEffect
+                when (pending.format) {
+                    CvExportFormat.PDF -> cvPdfExportPicker.launch(pending.fileName)
+                    CvExportFormat.DOCX -> cvDocxExportPicker.launch(pending.fileName)
+                }
+            }
             var selectedSavedJob by remember { mutableStateOf<com.joesync.radar.chat.SavedJobOpportunity?>(null) }
             var activePage by rememberSaveable { mutableStateOf("chat") }
             var activeSessionUserId by remember { mutableStateOf<String?>(null) }
@@ -465,7 +485,9 @@ internal fun JoeSyncRadarRoot(
                     onSaveVersion = onCvSaveVersion,
                     onTailorCv = onCvTailor,
                     onGenerateLetter = onCvGenerateLetter,
-                    onSaveLetter = onCvSaveLetter
+                    onSaveLetter = onCvSaveLetter,
+                    onExportPdf = { cvWorkspaceViewModel.prepareExport(CvExportFormat.PDF) },
+                    onExportDocx = { cvWorkspaceViewModel.prepareExport(CvExportFormat.DOCX) }
                 )
                 state.signedIn && onboardingState.completed && activePage == "saved" -> SavedJobsPanel(
                     state = savedJobsState,
