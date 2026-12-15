@@ -257,6 +257,8 @@ class MainActivity : ComponentActivity() {
                     onCvLetterBodyChange = cvWorkspaceViewModel::updateCoverLetterBody,
                     onCvSelectDocument = cvWorkspaceViewModel::selectDocument,
                     onCvSelectVersion = cvWorkspaceViewModel::selectVersion,
+                    onCvEditorContentChange = cvWorkspaceViewModel::updateEditorContent,
+                    onCvSaveEditedVersion = cvWorkspaceViewModel::saveEditedVersion,
                     onCvImportSource = { cvSourcePicker.launch(arrayOf(
                         "application/pdf",
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -356,6 +358,8 @@ internal fun JoeSyncRadarRoot(
     onCvLetterBodyChange: (String) -> Unit,
     onCvSelectDocument: (String) -> Unit,
     onCvSelectVersion: (String) -> Unit,
+    onCvEditorContentChange: (String) -> Unit,
+    onCvSaveEditedVersion: () -> Unit,
     onCvImportSource: () -> Unit,
     onCvGenerate: () -> Unit,
     onCvSaveVersion: () -> Unit,
@@ -441,6 +445,8 @@ internal fun JoeSyncRadarRoot(
                     onLetterBodyChange = onCvLetterBodyChange,
                     onSelectDocument = onCvSelectDocument,
                     onSelectVersion = onCvSelectVersion,
+                    onEditorContentChange = onCvEditorContentChange,
+                    onSaveEditedVersion = onCvSaveEditedVersion,
                     onImportSource = onCvImportSource,
                     onGenerateCv = onCvGenerate,
                     onSaveVersion = onCvSaveVersion,
