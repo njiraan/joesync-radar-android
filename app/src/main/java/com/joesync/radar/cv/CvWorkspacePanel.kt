@@ -19,6 +19,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Divider
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -290,6 +294,104 @@ fun CvWorkspacePanel(
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    }
+}
+
+@Composable
+private fun CvStructuredEditor(
+    contentText: String,
+    onContentChange: (String) -> Unit
+) {
+    val content = CvStructuredContentEditor.parse(contentText)
+    if (content == null) {
+        Text("This CV version could not be read. Select another version or refresh the workspace.", color = MaterialTheme.colorScheme.error)
+        return
+    }
+
+    Text("Personal details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    listOf(
+        "name" to "Full name",
+        "email" to "Email",
+        "phone" to "Phone",
+        "location" to "Location",
+        "links" to "Portfolio or professional links"
+    ).forEach { (key, label) ->
+        CvField(
+            label = label,
+            value = CvStructuredContentEditor.displayValue((content["personal"] as? JsonObject)?.get(key)),
+            onChange = { value -> onContentChange(CvStructuredContentEditor.updatePersonalField(content, key, value).toString()) }
+        )
+    }
+
+    Divider()
+    Text("Professional summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    CvField(
+        "Professional summary",
+        CvStructuredContentEditor.displayValue(content["summary"]),
+        { value -> onContentChange(CvStructuredContentEditor.updateScalar(content, "summary", value).toString()) },
+        multiline = true
+    )
+
+    listOf("skills" to "Skills", "languages" to "Languages", "achievements" to "Achievements").forEach { (key, label) ->
+        Divider()
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        val values = content[key] as? JsonArray ?: JsonArray(emptyList())
+        if (values.none { it is JsonObject }) {
+            CvField(
+                "$label (one item per line)",
+                CvStructuredContentEditor.displayValue(values),
+                { value -> onContentChange(CvStructuredContentEditor.updatePrimitiveArray(content, key, value).toString()) },
+                multiline = true
+            )
+        } else {
+            Text("This section contains structured entries; edit each entry below.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    listOf(
+        "experience" to "Work experience",
+        "education" to "Education",
+        "projects" to "Projects",
+        "certifications" to "Certifications"
+    ).forEach { (section, label) ->
+        Divider()
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        val entries = content[section] as? JsonArray ?: JsonArray(emptyList())
+        entries.forEachIndexed { index, item ->
+            if (item is JsonObject) {
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("$label ${index + 1}", fontWeight = FontWeight.SemiBold)
+                        item.forEach { (key, value) ->
+                            if (value is JsonPrimitive || value is JsonArray) {
+                                CvField(
+                                    key.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                    CvStructuredContentEditor.displayValue(value),
+                                    { updated ->
+                                        onContentChange(CvStructuredContentEditor.updateObjectField(content, section, index, key, updated).toString())
+                                    },
+                                    multiline = key in setOf("description", "details", "highlights", "responsibilities", "technologies")
+                                )
+                            }
+                        }
+                        TextButton(onClick = { onContentChange(CvStructuredContentEditor.removeObject(content, section, index).toString()) }) {
+                            Text("Remove entry")
+                        }
+                    }
+                }
+            } else if (item is JsonPrimitive) {
+                CvField(
+                    "$label (one item per line)",
+                    CvStructuredContentEditor.displayValue(entries),
+                    { updated -> onContentChange(CvStructuredContentEditor.updatePrimitiveArray(content, section, updated).toString()) },
+                    multiline = true
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = { onContentChange(CvStructuredContentEditor.addObject(content, section).toString()) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Add $label entry") }
     }
 }
 
