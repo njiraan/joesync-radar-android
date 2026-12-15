@@ -77,6 +77,16 @@ class CvWorkspaceViewModel : ViewModel() {
     fun updateJobTitle(value: String) { _uiState.value = _uiState.value.copy(jobTitle = value, error = null) }
     fun updateCompany(value: String) { _uiState.value = _uiState.value.copy(companyName = value, error = null) }
     fun updateJobDescription(value: String) { _uiState.value = _uiState.value.copy(jobDescription = value, error = null) }
+    fun updateCoverLetterSubject(value: String) {
+        _uiState.value.coverLetter?.let { letter ->
+            _uiState.value = _uiState.value.copy(coverLetter = letter.copy(subject = value), error = null)
+        }
+    }
+    fun updateCoverLetterBody(value: String) {
+        _uiState.value.coverLetter?.let { letter ->
+            _uiState.value = _uiState.value.copy(coverLetter = letter.copy(body = value), error = null)
+        }
+    }
 
     fun selectDocument(id: String) {
         val request = generation
