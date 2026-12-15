@@ -509,6 +509,11 @@ export function arrangement(item:any):string {
 export function isRemoteListing(item:any):boolean {
   return arrangement(item)==="remote";
 }
+
+export function collectionCompletionStatus(persistenceSucceeded:boolean):"collected"|"succeeded" {
+  // Keep succeeded runs retryable when dataset rows could not be persisted.
+  return persistenceSucceeded ? "collected" : "succeeded";
+}
 function employment(item:any):string {
   const raw=String(pick(item,["employmentType","jobType","contractType","type"])??"").toLowerCase();
   if(raw.includes("full"))return "full_time";
@@ -588,15 +593,29 @@ async function collect(db:any,ctx:any,apifyToken:string){
             if(row)normalized.push(row);
           }
         }
+        let persistenceSucceeded=true;
+        let persistenceError="";
         if(normalized.length){
           const {data:saved,error:saveError}=await db.from("job_listings")
             .upsert(normalized,{onConflict:"workspace_id,user_id,duplicate_hash",ignoreDuplicates:false})
             .select("id");
           if(!saveError)inserted=(saved||[]).length;
-          else await db.from("job_actor_runs").update({error_message:"Dataset normalized, but saving job listings failed: "+str(saveError.message,500)}).eq("id",run.id);
+          else {
+            persistenceSucceeded=false;
+            persistenceError=str(saveError.message,500)||"Job listing persistence failed.";
+          }
         }
-        await db.from("job_actor_runs").update({status:"collected",records_collected:received,records_inserted:inserted,updated_at:new Date().toISOString()}).eq("id",run.id);
-        results.push({run_id:run.id,status:"collected",records_collected:received,records_inserted:inserted});
+        const completionStatus=collectionCompletionStatus(persistenceSucceeded);
+        await db.from("job_actor_runs").update({
+          status:completionStatus,
+          records_collected:received,
+          records_inserted:inserted,
+          error_message:persistenceSucceeded?null:"Dataset normalized, but saving job listings failed: "+persistenceError,
+          updated_at:new Date().toISOString(),
+        }).eq("id",run.id);
+        results.push(persistenceSucceeded
+          ? {run_id:run.id,status:"collected",records_collected:received,records_inserted:inserted}
+          : {run_id:run.id,status:"succeeded",records_collected:received,records_inserted:0,collection_error:"Dataset rows could not be saved; collection can be retried."});
       }else{
         results.push({run_id:run.id,status:"succeeded",dataset_error:"Dataset retrieval failed; retry collection later."});
       }
