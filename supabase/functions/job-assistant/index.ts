@@ -202,7 +202,14 @@ Deno.serve(async (req: Request) => {
       openrouter: "https://openrouter.ai/api/v1",
       ollama_cloud: "https://ollama.com/v1",
     };
-    const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY") || serviceKey;
+    const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY");
+    if (!root || root.length < 32) {
+      return failure("provider_credentials", "CREDENTIAL_ENCRYPTION_NOT_CONFIGURED", 503, {
+        error: "AI credential encryption is not configured. No provider key was decrypted or AI request sent.",
+        code: "CREDENTIAL_ENCRYPTION_NOT_CONFIGURED",
+        conversation_id: conversationId,
+      });
+    }
     let provider: (typeof credentials)[number] | null = null;
     let selectedModel: RegistryModel | null = null;
     let payload: Record<string, unknown> | null = null;
