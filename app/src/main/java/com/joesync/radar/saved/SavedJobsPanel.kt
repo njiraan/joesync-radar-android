@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -14,6 +15,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -30,6 +32,17 @@ import androidx.compose.ui.unit.dp
 import com.joesync.radar.chat.SAVED_JOB_STAGES
 import com.joesync.radar.chat.SavedJobOpportunity
 
+private enum class ApplicationFilter(val label: String, val stages: Set<String>? = null) {
+    ALL("All"),
+    SAVED("Saved", setOf("saved")),
+    PREPARING("Preparing", setOf("ready_to_apply")),
+    APPLIED("Applied", setOf("applied", "contacted", "response_received")),
+    INTERVIEW("Interview", setOf("interview")),
+    OFFER("Offer", setOf("offer")),
+    HIRED("Hired", setOf("hired")),
+    CLOSED("Rejected / closed", setOf("rejected", "closed"))
+}
+
 @Composable
 fun SavedJobsPanel(
     state: SavedJobsUiState,
@@ -38,6 +51,13 @@ fun SavedJobsPanel(
     onUpdateStage: (SavedJobOpportunity, String) -> Unit,
     onManageDrafts: (SavedJobOpportunity) -> Unit
 ) {
+    var selectedFilterName by rememberSaveable { mutableStateOf(ApplicationFilter.ALL.name) }
+    val selectedFilter = ApplicationFilter.values().firstOrNull { it.name == selectedFilterName }
+        ?: ApplicationFilter.ALL
+    val visibleJobs = state.jobs.filter { job ->
+        selectedFilter.stages == null || job.stage in selectedFilter.stages
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -49,12 +69,21 @@ fun SavedJobsPanel(
             TextButton(onClick = onBack) { Text("Back to assistant") }
             TextButton(onClick = onRefresh, enabled = !state.isLoading) { Text("Refresh") }
         }
-        Text("Saved jobs", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Applications", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(
-            "Your saved opportunities and application progress. Changes are stored in your private workspace.",
+            "Track the roles you saved and move each one through your application stages. Changes stay in your private workspace.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(ApplicationFilter.values().toList(), key = { it.name }) { filter ->
+                FilterChip(
+                    selected = selectedFilter == filter,
+                    onClick = { selectedFilterName = filter.name },
+                    label = { Text(filter.label) }
+                )
+            }
+        }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         when {
             state.isLoading && state.jobs.isEmpty() -> CircularProgressIndicator()
@@ -68,7 +97,16 @@ fun SavedJobsPanel(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(state.jobs, key = { it.savedJobId }) { saved ->
+                if (visibleJobs.isEmpty()) {
+                    item {
+                        Text(
+                            "No applications in the " + selectedFilter.label.lowercase() + " stage yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                items(visibleJobs, key = { it.savedJobId }) { saved ->
                     SavedJobCard(
                         saved = saved,
                         busy = saved.savedJobId in state.busySavedJobIds,
