@@ -307,19 +307,19 @@ internal fun JoeSyncRadarRoot(
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .then(
-                    if (state.signedIn && onboardingState.completed && activePage == "chat") {
+                    if (state.signedIn && activePage == "chat") {
                         Modifier
                     } else {
                         Modifier.verticalScroll(rememberScrollState())
                     }
                 )
                 .padding(
-                    horizontal = if (state.signedIn && onboardingState.completed && activePage == "chat") 0.dp else 24.dp,
-                    vertical = if (state.signedIn && onboardingState.completed && activePage == "chat") 0.dp else 20.dp
+                    horizontal = if (state.signedIn && activePage == "chat") 0.dp else 24.dp,
+                    vertical = if (state.signedIn && activePage == "chat") 0.dp else 20.dp
                 ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (!(state.signedIn && onboardingState.completed && activePage == "chat")) {
+            if (!(state.signedIn && activePage == "chat")) {
                 TextButton(onClick = onToggleTheme, modifier = Modifier.align(Alignment.End)) {
                     Text(if (darkMode) "Switch to light mode" else "Switch to dark mode")
                 }
@@ -329,8 +329,7 @@ internal fun JoeSyncRadarRoot(
             }
             when {
                 !state.initialized -> LoadingPanel()
-                state.signedIn && onboardingState.isLoading -> LoadingPanel()
-                state.signedIn && onboardingState.completed && activePage == "chat" -> JobChatPanel(
+                state.signedIn && activePage == "chat" -> JobChatPanel(
                     state = chatState,
                     onDraftChange = onUpdateChatDraft,
                     onSend = onSendChat,
@@ -392,7 +391,7 @@ internal fun JoeSyncRadarRoot(
                     onInspectLiveSchemas = onInspectLiveSchemas,
                     onBack = onBackFromSources
                 )
-                state.signedIn && onboardingState.completed -> DashboardPanel(
+                state.signedIn -> DashboardPanel(
                     state = dashboardState,
                     onRefresh = onRefreshDashboard,
                     onSignOut = onSignOut,
@@ -419,7 +418,7 @@ internal fun JoeSyncRadarRoot(
                     onSelectSignUp = onSelectSignUp
                 )
             }
-            if (!(state.signedIn && onboardingState.completed && activePage == "chat")) {
+            if (!(state.signedIn && activePage == "chat")) {
                 Spacer(Modifier.height(24.dp))
                 Text(
                     text = "OPPORTUNITY INTELLIGENCE",
