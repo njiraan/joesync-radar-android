@@ -27,7 +27,8 @@ fun CandidateProfilePanel(
     onProfileChange: (CandidateProfile) -> Unit,
     onPreferencesChange: (JobPreferences) -> Unit,
     onSave: () -> Unit,
-    onResetLearning: () -> Unit
+    onResetLearning: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val profile = state.snapshot.profile
     val preferences = state.snapshot.explicit
@@ -38,6 +39,9 @@ fun CandidateProfilePanel(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBack) { Text("Back") }
             OutlinedButton(onClick = onRefresh, enabled = !state.loading) { Text("Reload") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onOpenSettings) { Text("Settings") }
         }
         Text("Candidate profile", style = MaterialTheme.typography.headlineSmall)
         Text("Your professional details help qualify roles accurately.")
