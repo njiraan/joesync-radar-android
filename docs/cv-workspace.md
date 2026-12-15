@@ -103,3 +103,14 @@ The CV assistant must:
 - **5.CV-6 Acceptance:** RLS isolation, storage policy tests, malformed/oversized upload tests, export validation and Android device tests.
 
 The Android source now includes a bounded local PDF/DOCX text extractor (`CvSourceTextExtractor`) and `CvAssetRepository.extractCvSourceText(...)` for reading a selected source CV before AI assistance. PDF extraction uses the Apache-2.0 PdfBox-Android 2.0.27.0 library; DOCX extraction reads only `word/document.xml`, disables XML document declarations, and caps expanded input. This is a parsing foundation, not yet a complete import/editor workflow. The migration has not been applied to the hosted Supabase project, and the Storage bucket has not been created. Do not claim photo upload, AI CV generation, or exports are working until their end-to-end tests pass.
+
+
+## Android implementation update
+
+- `CvSourceTextExtractor`: bounded local PDF/DOCX text extraction.
+- `CvDocumentExporter`: native selectable-text PDF generation and editable OOXML DOCX generation from the selected immutable `CvVersion`.
+- `CvExportService`: coordinates export generation, private version-linked upload, and saving a copy through the Android Storage Access Framework.
+- `CvAssetRepository.saveCvExport`: validates file signatures and ownership, uploads under the private user-scoped export path, updates only the matching version's export-path column, and removes a newly uploaded object if the database update fails.
+- Instrumentation tests cover DOCX extraction, PDF signature output, DOCX package structure and XML escaping, and empty CV rejection.
+
+These are backend/domain and file-generation foundations. The UI still needs to invoke the service and launch Android's document-save flow. The private Storage bucket and migrations remain unconfigured in the hosted Supabase project, so persistent upload is not yet production-ready. CI must pass before this work is considered verified.
