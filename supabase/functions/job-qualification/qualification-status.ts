@@ -13,8 +13,8 @@ export type QualificationOutcome = "qualified" | "needs_review" | "not_a_match";
  */
 export function resolveQualificationOutcome(
   fitScore: number,
-  legitimacy: QualificationLegitimacyStatus,
-  location: QualificationLocationStatus,
+  legitimacy: string,
+  location: string,
 ): QualificationOutcome {
   if (legitimacy === "suspicious" || legitimacy === "confirmed_scam") return "needs_review";
   if (location === "ineligible") return "not_a_match";
