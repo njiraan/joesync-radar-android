@@ -2,6 +2,7 @@ package com.joesync.radar.cv
 
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.functions.functions
+import io.github.jan.supabase.postgrest.from
 import io.ktor.client.call.body
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -11,6 +12,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.time.Instant
+import java.util.UUID
 
 data class CvAssistantChange(
     val section: String,
@@ -87,6 +90,82 @@ class CvAssistantRepository {
             if (jobDescription.isNotBlank()) put("job_description", jobDescription.trim().take(12000))
             if (userNotes.isNotBlank()) put("user_notes", userNotes.trim().take(6000))
         })
+    }
+
+    /**
+     * Persists a reviewed cover-letter draft only when the user explicitly asks
+     * to save it. Generation itself never writes or sends application content.
+     */
+    suspend fun saveCoverLetterDraft(
+        coverLetter: CvAssistantCoverLetter,
+        savedJobId: String? = null,
+        cvVersionId: String? = null
+    ): String {
+        require(coverLetter.body.isNotBlank()) { "Cover-letter content cannot be empty." }
+        require(coverLetter.body.length <= 30000) { "Cover-letter content is too long." }
+        require(coverLetter.subject.length <= 300) { "Cover-letter subject is too long." }
+        require(savedJobId?.isNotBlank() == true || cvVersionId?.isNotBlank() == true) {
+            "Link the cover letter to a saved job or a CV version."
+        }
+
+        val (workspaceId, userId) = currentMembership()
+        val client = SupabaseClientProvider.client
+
+        savedJobId?.takeIf(String::isNotBlank)?.let { jobId ->
+            val ownedJob = client.from("saved_jobs").select {
+                filter {
+                    eq("id", jobId)
+                    eq("workspace_id", workspaceId)
+                    eq("user_id", userId)
+                }
+                limit(1)
+            }.decodeList<JsonObject>().firstOrNull()
+            requireNotNull(ownedJob) { "That saved job is not available in your account." }
+        }
+        cvVersionId?.takeIf(String::isNotBlank)?.let { versionId ->
+            val ownedVersion = client.from("job_cv_versions").select {
+                filter {
+                    eq("id", versionId)
+                    eq("workspace_id", workspaceId)
+                    eq("user_id", userId)
+                }
+                limit(1)
+            }.decodeList<JsonObject>().firstOrNull()
+            requireNotNull(ownedVersion) { "That CV version is not available in your account." }
+        }
+
+        val draftId = UUID.randomUUID().toString()
+        val now = Instant.now().toString()
+        client.from("job_application_drafts").insert(buildJsonObject {
+            put("id", draftId)
+            put("workspace_id", workspaceId)
+            put("user_id", userId)
+            savedJobId?.takeIf(String::isNotBlank)?.let { put("saved_job_id", it) }
+            cvVersionId?.takeIf(String::isNotBlank)?.let { put("cv_version_id", it) }
+            put("draft_type", "cover_letter")
+            put("subject", coverLetter.subject.trim())
+            put("body", coverLetter.body.trim())
+            put("version", 1)
+            put("status", "draft")
+            put("generated_by", "ai")
+            put("created_at", now)
+            put("updated_at", now)
+        })
+        return draftId
+    }
+
+    private suspend fun currentMembership(): Pair<String, String> {
+        val rows = SupabaseClientProvider.client.from("workspace_members")
+            .select()
+            .decodeList<JsonObject>()
+        val row = rows.firstOrNull()
+            ?: throw IllegalStateException("No workspace membership is available for this account.")
+        val workspaceId = row.stringValue("workspace_id")
+        val userId = row.stringValue("user_id")
+        require(workspaceId.isNotBlank() && userId.isNotBlank()) {
+            "Your workspace membership could not be verified."
+        }
+        return workspaceId to userId
     }
 
     private suspend fun invoke(request: JsonObject): CvAssistantResult {
