@@ -1,0 +1,224 @@
+package com.joesync.radar.cv
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class CvWorkspaceUiState(
+    val loading: Boolean = false,
+    val working: Boolean = false,
+    val documents: List<CvDocument> = emptyList(),
+    val selectedDocumentId: String? = null,
+    val versions: List<CvVersion> = emptyList(),
+    val selectedVersionId: String? = null,
+    val cvTitle: String = "My master CV",
+    val versionLabel: String = "Master CV",
+    val notes: String = "",
+    val jobTitle: String = "",
+    val companyName: String = "",
+    val jobDescription: String = "",
+    val result: CvAssistantResult? = null,
+    val coverLetter: CvAssistantCoverLetter? = null,
+    val error: String? = null,
+    val message: String? = null
+)
+
+class CvWorkspaceViewModel : ViewModel() {
+    private val documents = CvRepository()
+    private val assistant = CvAssistantRepository()
+    private val _uiState = MutableStateFlow(CvWorkspaceUiState())
+    val uiState = _uiState.asStateFlow()
+    private var generation = 0L
+
+    fun clearSession() {
+        generation++
+        _uiState.value = CvWorkspaceUiState()
+    }
+
+    fun load() {
+        val request = generation
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(loading = true, error = null)
+            try {
+                val rows = withContext(Dispatchers.IO) { documents.loadDocuments() }
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    loading = false,
+                    documents = rows,
+                    selectedDocumentId = _uiState.value.selectedDocumentId?.takeIf { id -> rows.any { it.id == id } }
+                        ?: rows.firstOrNull { it.isMaster }?.id
+                        ?: rows.firstOrNull()?.id
+                )
+                _uiState.value.selectedDocumentId?.let(::selectDocument)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    loading = false,
+                    error = e.message ?: "Could not load your CV workspace. Please retry."
+                )
+            }
+        }
+    }
+
+    fun updateTitle(value: String) { _uiState.value = _uiState.value.copy(cvTitle = value, error = null) }
+    fun updateVersionLabel(value: String) { _uiState.value = _uiState.value.copy(versionLabel = value, error = null) }
+    fun updateNotes(value: String) { _uiState.value = _uiState.value.copy(notes = value, error = null) }
+    fun updateJobTitle(value: String) { _uiState.value = _uiState.value.copy(jobTitle = value, error = null) }
+    fun updateCompany(value: String) { _uiState.value = _uiState.value.copy(companyName = value, error = null) }
+    fun updateJobDescription(value: String) { _uiState.value = _uiState.value.copy(jobDescription = value, error = null) }
+
+    fun selectDocument(id: String) {
+        val request = generation
+        _uiState.value = _uiState.value.copy(selectedDocumentId = id, selectedVersionId = null, error = null)
+        viewModelScope.launch {
+            try {
+                val rows = withContext(Dispatchers.IO) { documents.loadVersions(id) }
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    versions = rows,
+                    selectedVersionId = rows.firstOrNull()?.id
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    error = e.message ?: "Could not load CV versions."
+                )
+            }
+        }
+    }
+
+    fun selectVersion(id: String) { _uiState.value = _uiState.value.copy(selectedVersionId = id) }
+
+    fun generateCv() = runAssistant {
+        assistant.createCv(_uiState.value.notes)
+    }
+
+    fun tailorCv() {
+        val snapshot = _uiState.value
+        val versionId = snapshot.selectedVersionId
+        if (versionId.isNullOrBlank()) {
+            _uiState.value = snapshot.copy(error = "Choose a saved CV version before tailoring.")
+            return
+        }
+        runAssistant {
+            assistant.tailorCv(
+                cvVersionId = versionId,
+                jobTitle = snapshot.jobTitle,
+                companyName = snapshot.companyName,
+                jobDescription = snapshot.jobDescription
+            )
+        }
+    }
+
+    fun generateCoverLetter() {
+        val snapshot = _uiState.value
+        runAssistant {
+            assistant.createCoverLetter(
+                cvVersionId = snapshot.selectedVersionId,
+                jobTitle = snapshot.jobTitle,
+                companyName = snapshot.companyName,
+                jobDescription = snapshot.jobDescription
+            )
+        }
+    }
+
+    fun saveGeneratedVersion() {
+        val snapshot = _uiState.value
+        val content = snapshot.result?.cvContent
+        if (content == null) {
+            _uiState.value = snapshot.copy(error = "Generate or tailor a CV before saving.")
+            return
+        }
+        val request = generation
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(working = true, error = null, message = null)
+            try {
+                val documentId = withContext(Dispatchers.IO) {
+                    val existing = snapshot.selectedDocumentId
+                    val id = existing ?: documents.createDocument(snapshot.cvTitle)
+                    documents.saveVersion(
+                        documentId = id,
+                        label = snapshot.versionLabel,
+                        content = content,
+                        isTailored = snapshot.result?.action == "tailor_cv"
+                    )
+                    id
+                }
+                if (request == generation) {
+                    _uiState.value = _uiState.value.copy(
+                        working = false,
+                        selectedDocumentId = documentId,
+                        message = "CV version saved to your private workspace."
+                    )
+                    load()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    error = e.message ?: "Could not save this CV version."
+                )
+            }
+        }
+    }
+
+    fun saveCoverLetter() {
+        val letter = _uiState.value.coverLetter
+        if (letter == null) {
+            _uiState.value = _uiState.value.copy(error = "Generate a cover letter before saving.")
+            return
+        }
+        val request = generation
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(working = true, error = null, message = null)
+            try {
+                withContext(Dispatchers.IO) {
+                    assistant.saveCoverLetterDraft(
+                        coverLetter = letter,
+                        cvVersionId = _uiState.value.selectedVersionId
+                    )
+                }
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    message = "Cover-letter draft saved. It has not been sent."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    error = e.message ?: "Could not save the cover-letter draft."
+                )
+            }
+        }
+    }
+
+    private fun runAssistant(block: suspend () -> CvAssistantResult) {
+        val request = generation
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(working = true, error = null, message = null)
+            try {
+                val result = withContext(Dispatchers.IO) { block() }
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    result = result,
+                    coverLetter = result.coverLetter,
+                    message = result.summary.ifBlank { "Draft generated. Review it before saving." }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    error = e.message ?: "The CV assistant could not complete that request."
+                )
+            }
+        }
+    }
+}
