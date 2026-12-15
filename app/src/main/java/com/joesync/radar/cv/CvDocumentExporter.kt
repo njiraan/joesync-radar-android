@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -59,7 +60,7 @@ class CvDocumentExporter {
             )
             y = TOP_MARGIN
             if (pageNumber == 1) {
-                page?.canvas?.drawText(candidateName.ifBlank { "Curriculum Vitae" }.take(90), LEFT_MARGIN, y, titlePaint)
+                page?.canvas?.drawText(exportName(candidateName, content).take(90), LEFT_MARGIN, y, titlePaint)
                 y += 30f
                 page?.canvas?.drawText("CV · Version $versionNumber", LEFT_MARGIN, y, bodyPaint)
                 y += 26f
@@ -131,7 +132,7 @@ class CvDocumentExporter {
         val documentXml = buildString {
             append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
             append("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""")
-            appendParagraph(candidateName.ifBlank { "Curriculum Vitae" }, "Title")
+            appendParagraph(exportName(candidateName, content), "Title")
             appendParagraph("CV · Version $versionNumber", null)
             lines.forEach { line ->
                 appendParagraph(line.text, if (line.heading) "Heading1" else null)
@@ -231,7 +232,7 @@ class CvDocumentExporter {
         }
     }
 
-    private fun StringBuilder.appendParagraph(text: String, style: String?) {
+    private fun exportName(candidateName: String, content: JsonObject): String =\n        candidateName.ifBlank { (content["personal"] as? JsonObject)?.stringField("name").orEmpty() }\n            .ifBlank { "Curriculum Vitae" }\n\n    private fun StringBuilder.appendParagraph(text: String, style: String?) {
         append("<w:p>")
         if (style != null) append("""<w:pPr><w:pStyle w:val="$style"/></w:pPr>""")
         append("<w:r><w:t xml:space=\"preserve\">")
