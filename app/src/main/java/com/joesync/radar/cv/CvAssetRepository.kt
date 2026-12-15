@@ -5,7 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.storage.Storage
+import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -102,7 +102,7 @@ class CvAssetRepository {
         }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
             ?.get(column)?.jsonPrimitive?.contentOrNull.orEmpty()
         val path = "$userId/profile/${kind.filePrefix}-${UUID.randomUUID()}.$extension"
-        val bucket = SupabaseClientProvider.client.pluginManager.getPlugin(Storage).from(BUCKET)
+        val bucket = SupabaseClientProvider.client.storage.from(BUCKET)
         bucket.upload(path, bytes) { upsert = false }
 
         try {
@@ -206,7 +206,7 @@ class CvAssetRepository {
             ?.take(255)
             ?: "uploaded-cv.$extension"
         val path = "$userId/cv/source/$documentId-${UUID.randomUUID()}.$extension"
-        client.pluginManager.getPlugin(Storage).from(BUCKET).upload(path, bytes) { upsert = false }
+        client.storage.from(BUCKET).upload(path, bytes) { upsert = false }
 
         try {
             client.from("job_cv_documents").update({
@@ -268,7 +268,7 @@ class CvAssetRepository {
         val previousPath = version[column]?.jsonPrimitive?.contentOrNull.orEmpty()
         val extension = format.extension
         val path = "$userId/cv/exports/$versionId-${UUID.randomUUID()}.$extension"
-        val bucket = client.pluginManager.getPlugin(Storage).from(BUCKET)
+        val bucket = client.storage.from(BUCKET)
         bucket.upload(path, bytes) { upsert = false }
 
         try {
@@ -322,7 +322,7 @@ class CvAssetRepository {
                 eq("user_id", userId)
             }
         }
-        client.pluginManager.getPlugin(Storage).from(BUCKET).delete(oldPath)
+        client.storage.from(BUCKET).delete(oldPath)
     }
 
     suspend fun downloadPrivateAsset(path: String): ByteArray {
@@ -330,7 +330,7 @@ class CvAssetRepository {
         require(path.startsWith("$userId/") && !path.contains("..")) {
             "This file does not belong to the signed-in account."
         }
-        return SupabaseClientProvider.client.pluginManager.getPlugin(Storage).from(BUCKET).downloadAuthenticated(path)
+        return SupabaseClientProvider.client.storage.from(BUCKET).downloadAuthenticated(path)
     }
 
     private suspend fun currentMembership(): Pair<String, String> {
