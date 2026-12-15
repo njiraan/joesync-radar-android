@@ -122,6 +122,67 @@ CREATE POLICY job_cv_versions_export_update_own
     AND is_workspace_member(workspace_id)
   );
 
+
+-- Enforce sequencing for every insert path, not only the app's RPC. The parent
+-- document lock serializes concurrent inserts and prevents clients from
+-- supplying duplicate or forged version numbers/source lineage directly.
+CREATE OR REPLACE FUNCTION private.enforce_job_cv_version_sequence()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, private
+AS $
+DECLARE
+  v_user_id uuid;
+  v_document_id uuid;
+  v_next_number integer;
+  v_source_version_id uuid;
+BEGIN
+  v_user_id := private.current_app_user_id();
+  IF v_user_id IS NULL OR NEW.user_id IS DISTINCT FROM v_user_id THEN
+    RAISE EXCEPTION 'Authenticated JoeSync account ownership is required'
+      USING ERRCODE = '42501';
+  END IF;
+  IF NOT public.is_workspace_member(NEW.workspace_id) THEN
+    RAISE EXCEPTION 'Workspace membership is required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT d.id
+    INTO v_document_id
+    FROM public.job_cv_documents AS d
+   WHERE d.id = NEW.cv_document_id
+     AND d.workspace_id = NEW.workspace_id
+     AND d.user_id = v_user_id
+     AND d.status = 'active'
+   FOR UPDATE;
+
+  IF v_document_id IS NULL THEN
+    RAISE EXCEPTION 'CV document is not available to this account'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT v.id, v.version_number + 1
+    INTO v_source_version_id, v_next_number
+    FROM public.job_cv_versions AS v
+   WHERE v.cv_document_id = NEW.cv_document_id
+     AND v.workspace_id = NEW.workspace_id
+     AND v.user_id = v_user_id
+   ORDER BY v.version_number DESC
+   LIMIT 1;
+
+  NEW.version_number := COALESCE(v_next_number, 1);
+  NEW.source_version_id := v_source_version_id;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS job_cv_versions_enforce_sequence ON public.job_cv_versions;
+CREATE TRIGGER job_cv_versions_enforce_sequence
+  BEFORE INSERT ON public.job_cv_versions
+  FOR EACH ROW
+  EXECUTE FUNCTION private.enforce_job_cv_version_sequence();
+
 COMMENT ON FUNCTION public.save_job_cv_version(
   uuid, uuid, text, jsonb, boolean, jsonb, uuid, boolean
 ) IS
