@@ -564,13 +564,13 @@ async function collect(db:any,ctx:any,apifyToken:string){
   if(!apifyToken)throw new Error("APIFY_CREDENTIAL_NOT_AVAILABLE");
   const {data:runs,error:runError}=await db.from("job_actor_runs").select("*")
     .eq("workspace_id",ctx.workspaceId).eq("user_id",ctx.userId).eq("search_session_id",ctx.session.id)
-    .in("status",["ready","running","succeeded","failed","aborted","timed_out"]).order("created_at");
+    .in("status",["ready","running","succeeded","failed","aborted","timed_out","collected"]).order("created_at");
   if(runError)throw new Error("RUN_LEDGER_LOAD_FAILED");
   const actorIds=[...new Set((runs||[]).map((r:any)=>r.actor_registry_id))];
   const {data:actors}=await db.from("apify_actor_registry").select("id,platform").in("id",actorIds.length?actorIds:["00000000-0000-0000-0000-000000000000"]);
   const results:any[]=[];
   for(const run of runs||[]){
-    if(["failed","aborted","timed_out"].includes(run.status)&&run.cost_settled_at){
+    if(["failed","aborted","timed_out","collected"].includes(run.status)&&run.cost_settled_at){
       results.push({run_id:run.id,status:run.status,cost_settled:true});
       continue;
     }
@@ -580,7 +580,8 @@ async function collect(db:any,ctx:any,apifyToken:string){
     const data=poll.body?.data||poll.body||{};
     const providerStatus=str(data.status,40).toUpperCase();
     const statusMap:Record<string,string>={READY:"ready",RUNNING:"running",SUCCEEDED:"succeeded",FAILED:"failed",ABORTED:"aborted","TIMED-OUT":"timed_out","TIMING-OUT":"running",ABORTING:"running"};
-    const mapped=statusMap[providerStatus]||run.status;
+    const mapped=run.status==="collected"&&providerStatus==="SUCCEEDED"
+      ? "collected" : statusMap[providerStatus]||run.status;
     const update:any={status:mapped,provider_status:providerStatus,last_polled_at:new Date().toISOString(),updated_at:new Date().toISOString()};
     if(data.finishedAt)update.finished_at=data.finishedAt;
     if(data.defaultDatasetId)update.dataset_id=data.defaultDatasetId;
@@ -616,6 +617,10 @@ async function collect(db:any,ctx:any,apifyToken:string){
       }
     }
     let inserted=0,received=0;
+    if(run.status==="collected"&&providerStatus==="SUCCEEDED"){
+      results.push({run_id:run.id,status:"collected",cost_settlement_checked:true});
+      continue;
+    }
     if(providerStatus==="SUCCEEDED"&&str(data.defaultDatasetId||run.dataset_id,100)){
       const datasetId=str(data.defaultDatasetId||run.dataset_id,100);
       const dataset=await apifyGet("https://api.apify.com/v2/datasets/"+encodeURIComponent(datasetId)+"/items?format=json&clean=true&limit=500",apifyToken);
