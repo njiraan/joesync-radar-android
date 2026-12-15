@@ -4,6 +4,7 @@ import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -72,9 +73,7 @@ class CandidateProfileRepository {
                 ?.toJobPreferences()
                 ?: intelligence?.toJobPreferencesFromColumns()
                 ?: JobPreferences(),
-            learnedPreferences = intelligence?.objectValue("learned_preferences")
-                ?.mapValues { (_, value) -> value.jsonPrimitive.contentOrNull ?: value.toString() }
-                .orEmpty(),
+            learnedPreferences = intelligence?.toSafeLearnedPreferences().orEmpty(),
             lastLearnedAt = intelligence?.stringValue("last_learning_at")
         )
     }
@@ -154,8 +153,13 @@ class CandidateProfileRepository {
     private suspend fun currentMembership(): Pair<String, String> {
         val rows = SupabaseClientProvider.client.from("workspace_members")
             .select().decodeList<JsonObject>()
-        val row = rows.firstOrNull()
-            ?: throw IllegalStateException("No workspace membership is available for this account.")
+        if (rows.isEmpty()) {
+            throw IllegalStateException("No workspace membership is available for this account.")
+        }
+        if (rows.size != 1) {
+            throw IllegalStateException("More than one workspace membership was returned for this individual account.")
+        }
+        val row = rows.single()
         val workspaceId = row.stringValue("workspace_id")
         val userId = row.stringValue("user_id")
         if (workspaceId.isBlank() || userId.isBlank()) {
@@ -228,3 +232,12 @@ private fun JsonObject.listValue(key: String): List<String> =
     (this[key] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
 
 private fun JsonObject.objectValue(key: String): JsonObject? = this[key] as? JsonObject
+
+
+internal fun JsonObject.toSafeLearnedPreferences(): Map<String, String> =
+    (this["learned_preferences"] as? JsonObject)
+        ?.mapNotNull { (key, value) ->
+            (value as? JsonPrimitive)?.contentOrNull?.let { key to it }
+        }
+        ?.toMap()
+        .orEmpty()
