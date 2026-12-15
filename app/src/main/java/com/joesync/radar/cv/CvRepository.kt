@@ -112,60 +112,24 @@ class CvRepository {
     ): String {
         require(documentId.isNotBlank()) { "Choose a CV first." }
         require(content.isNotEmpty()) { "Add CV details before saving." }
-        val (workspaceId, userId) = currentMembership()
-        val client = SupabaseClientProvider.client
+        val (workspaceId, _) = currentMembership()
 
-        val document = client.from("job_cv_documents").select {
-            filter {
-                eq("id", documentId)
-                eq("workspace_id", workspaceId)
-                eq("user_id", userId)
-                eq("status", "active")
+        // The database locks the parent document and allocates the next number
+        // in one transaction. Client-side max(version_number)+1 is race-prone.
+        val result = SupabaseClientProvider.client.postgrest.rpc(
+            function = "save_job_cv_version",
+            parameters = buildJsonObject {
+                put("p_document_id", documentId)
+                put("p_workspace_id", workspaceId)
+                put("p_version_label", label.trim().take(160))
+                put("p_content", content)
+                put("p_is_tailored", isTailored)
+                put("p_tailoring_summary", tailoringSummary)
+                savedJobId?.takeIf(String::isNotBlank)?.let { put("p_saved_job_id", it) }
+                put("p_includes_cv_photo", includesCvPhoto)
             }
-            limit(1)
-        }.decodeList<JsonObject>().firstOrNull()
-            ?: throw IllegalArgumentException("That CV is not available in your account.")
-
-        val latestVersion = client.from("job_cv_versions").select {
-            filter {
-                eq("cv_document_id", documentId)
-                eq("workspace_id", workspaceId)
-                eq("user_id", userId)
-            }
-            order("version_number", Order.DESCENDING)
-            limit(1)
-        }.decodeList<JsonObject>().firstOrNull()
-        val nextNumber = ((latestVersion?.get("version_number")?.jsonPrimitive?.contentOrNull)
-            ?.toIntOrNull() ?: 0) + 1
-        val sourceVersionId = latestVersion?.get("id")?.jsonPrimitive?.contentOrNull
-        val versionId = UUID.randomUUID().toString()
-
-        client.from("job_cv_versions").insert(buildJsonObject {
-            put("id", versionId)
-            put("workspace_id", workspaceId)
-            put("user_id", userId)
-            put("cv_document_id", documentId)
-            sourceVersionId?.let { put("source_version_id", it) }
-            savedJobId?.let { put("saved_job_id", it) }
-            put("version_number", nextNumber)
-            put("version_label", label.trim().ifBlank { if (isTailored) "Tailored version $nextNumber" else "Version $nextNumber" }.take(160))
-            put("is_tailored", isTailored)
-            put("content", content)
-            put("tailoring_summary", tailoringSummary)
-            put("includes_cv_photo", includesCvPhoto)
-            put("created_at", Instant.now().toString())
-        })
-
-        client.from("job_cv_documents").update({
-            set("updated_at", Instant.now().toString())
-        }) {
-            filter {
-                eq("id", documentId)
-                eq("workspace_id", workspaceId)
-                eq("user_id", userId)
-            }
-        }
-        return versionId
+        )
+        return result.decodeAs<String>()
     }
 
     suspend fun setMasterDocument(documentId: String) {
