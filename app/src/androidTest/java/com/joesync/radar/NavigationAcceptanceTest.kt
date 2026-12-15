@@ -143,6 +143,12 @@ class NavigationAcceptanceTest {
 
         composeRule.onNodeWithText(preservedMessage).assertExists()
 
+        // Discover must be a real opportunity feed, not a second instance of chat.
+        composeRule.onNodeWithText("Discover").performClick()
+        composeRule.onNodeWithText("No live listings yet").assertExists()
+        composeRule.onNodeWithText("Ask JoeSync to search").performClick()
+        composeRule.onNodeWithText(preservedMessage).assertExists()
+
         composeRule.onNodeWithText("Overview").performClick()
         composeRule.onNodeWithText("Your Radar").assertExists()
 
