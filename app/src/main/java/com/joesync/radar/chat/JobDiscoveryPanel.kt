@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -79,6 +81,7 @@ fun JobDiscoveryPanel(
         if (selectedOpportunity != null) {
             val opportunity = selectedOpportunity
             val uriHandler = LocalUriHandler.current
+            var stageMenuExpanded by rememberSaveable(opportunity.id) { mutableStateOf(false) }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { selectedOpportunityId = null }) { Text("Back to Discover") }
                 Text("Listing details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -150,12 +153,35 @@ fun JobDiscoveryPanel(
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { onSaveOpportunity(opportunity) },
-                            enabled = opportunity.id !in state.busyOpportunityIds &&
-                                !state.savedJobIds.containsKey(opportunity.id),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(if (state.savedJobIds.containsKey(opportunity.id)) "Saved" else "Save job") }
+                        if (state.savedJobIds.containsKey(opportunity.id)) {
+                            androidx.compose.foundation.layout.Box {
+                                OutlinedButton(
+                                    onClick = { stageMenuExpanded = true },
+                                    enabled = opportunity.id !in state.busyOpportunityIds,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Manage application") }
+                                DropdownMenu(
+                                    expanded = stageMenuExpanded,
+                                    onDismissRequest = { stageMenuExpanded = false }
+                                ) {
+                                    listOf("ready_to_apply", "applied", "contacted", "response_received", "interview", "offer", "hired", "rejected", "closed").forEach { stage ->
+                                        DropdownMenuItem(
+                                            text = { Text(stage.replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+                                            onClick = {
+                                                stageMenuExpanded = false
+                                                onUpdateOpportunityStage(opportunity, stage)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = { onSaveOpportunity(opportunity) },
+                                enabled = opportunity.id !in state.busyOpportunityIds,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Save job") }
+                        }
                         OutlinedButton(
                             onClick = { onRejectOpportunity(opportunity); selectedOpportunityId = null },
                             enabled = opportunity.id !in state.busyOpportunityIds
