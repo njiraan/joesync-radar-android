@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -105,6 +108,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             var darkMode by rememberSaveable { mutableStateOf(false) }
+            val context = LocalContext.current
+            val cvSourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                uri?.let { cvWorkspaceViewModel.importSource(context, it) }
+            }
             val state by authViewModel.uiState.collectAsStateWithLifecycle()
             val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
             val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
@@ -242,6 +249,10 @@ class MainActivity : ComponentActivity() {
                     onCvJobDescriptionChange = cvWorkspaceViewModel::updateJobDescription,
                     onCvSelectDocument = cvWorkspaceViewModel::selectDocument,
                     onCvSelectVersion = cvWorkspaceViewModel::selectVersion,
+                    onCvImportSource = { cvSourcePicker.launch(arrayOf(
+                        "application/pdf",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    )) },
                     onCvGenerate = cvWorkspaceViewModel::generateCv,
                     onCvSaveVersion = cvWorkspaceViewModel::saveGeneratedVersion,
                     onCvTailor = cvWorkspaceViewModel::tailorCv,
@@ -333,6 +344,7 @@ internal fun JoeSyncRadarRoot(
     onCvJobDescriptionChange: (String) -> Unit,
     onCvSelectDocument: (String) -> Unit,
     onCvSelectVersion: (String) -> Unit,
+    onCvImportSource: () -> Unit,
     onCvGenerate: () -> Unit,
     onCvSaveVersion: () -> Unit,
     onCvTailor: () -> Unit,
@@ -413,6 +425,7 @@ internal fun JoeSyncRadarRoot(
                     onJobDescriptionChange = onCvJobDescriptionChange,
                     onSelectDocument = onCvSelectDocument,
                     onSelectVersion = onCvSelectVersion,
+                    onImportSource = onCvImportSource,
                     onGenerateCv = onCvGenerate,
                     onSaveVersion = onCvSaveVersion,
                     onTailorCv = onCvTailor,
