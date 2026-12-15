@@ -33,6 +33,24 @@ class CvStructuredContentEditorTest {
     }
 
     @Test
+    fun editsAnExperienceFieldAndPreservesOtherFields() {
+        val original = buildJsonObject {
+            put("experience", kotlinx.serialization.json.buildJsonArray {
+                add(buildJsonObject {
+                    put("role", "Technician")
+                    put("employer", "Example Ltd")
+                    put("start_date", "2022")
+                })
+            })
+        }
+        val updated = CvStructuredContentEditor.updateObjectField(original, "experience", 0, "role", "Automation Engineer")
+        val entry = updated["experience"]!!.jsonArray.first().jsonObject
+        assertEquals("Automation Engineer", entry["role"]!!.jsonPrimitive.content)
+        assertEquals("Example Ltd", entry["employer"]!!.jsonPrimitive.content)
+        assertEquals("2022", entry["start_date"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun addsAndRemovesExperienceEntryWithoutChangingOtherSections() {
         val original = buildJsonObject { put("summary", "Original") }
         val added = CvStructuredContentEditor.addObject(original, "experience")
