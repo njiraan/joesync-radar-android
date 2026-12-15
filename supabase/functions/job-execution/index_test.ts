@@ -1,4 +1,4 @@
-import { arrangement, buildInput, isRemoteListing, resolveCountryRuns } from "./index.ts";
+import { arrangement, buildInput, collectionCompletionStatus, isRemoteListing, resolveCountryRuns } from "./index.ts";
 
 Deno.test("category-only job plans populate required free-text actor keywords", () => {
   const actor = {
@@ -224,4 +224,17 @@ Deno.test("arbitrary user career categories become search terms when no explicit
     throw new Error("The execution layer must use arbitrary user-provided career categories as keyword fallback.");
   }
   if (result.missing.length) throw new Error("Category-only search plans must remain executable when actor keywords are required.");
+});
+
+
+Deno.test("dataset collection remains retryable when listing persistence fails", () => {
+  if (collectionCompletionStatus(false) !== "succeeded") {
+    throw new Error("A run must remain succeeded and retryable when listing persistence fails.");
+  }
+});
+
+Deno.test("dataset collection is complete after successful listing persistence", () => {
+  if (collectionCompletionStatus(true) !== "collected") {
+    throw new Error("A run should be marked collected only after persistence succeeds.");
+  }
 });
