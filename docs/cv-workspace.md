@@ -60,7 +60,7 @@ The Storage RLS policy added by the migration restricts every operation in this 
 The bucket definition is now recorded in `supabase/config.toml` with the exact private visibility, 10 MiB limit and MIME allowlist above. To create it from a linked local repository, run:
 
 ```bash
-supabase seed buckets --linked
+supabase seed buckets --remote
 ```
 
 Alternatively, create it in Supabase Dashboard → Storage → New bucket using the exact settings above. Do not make it public. The SQL migration adds the bucket-specific object policy but deliberately does not mutate Supabase's internal `storage.buckets` table.
