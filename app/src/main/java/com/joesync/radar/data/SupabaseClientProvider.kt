@@ -7,6 +7,7 @@ import com.joesync.radar.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.storage.Storage
 
 /**
  * Supabase client authenticated with the active Clerk session.
@@ -38,6 +39,7 @@ object SupabaseClientProvider {
 
             install(Postgrest)
             install(Functions)
+            install(Storage)
         }
     }
 }
