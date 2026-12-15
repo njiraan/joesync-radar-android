@@ -1,4 +1,4 @@
-# JoeSync CV Workspace — Phase 6 implementation
+# JoeSync CV Workspace — Phase 5 extension
 
 This document defines the CV and application-document feature set being added alongside the conversational job assistant. It is not a claim that the feature is already deployed or complete.
 
@@ -95,11 +95,11 @@ The CV assistant must:
 
 ## Delivery subtasks within the permanent seven-phase roadmap
 
-- **6.1 Data and private asset foundation:** migration, ownership policies, bucket configuration and schema tests.
-- **6.2 CV profile and file handling:** gallery/camera selection, crop/preview, secure upload/download/delete, source CV import and profile image paths.
-- **6.3 CV Creator:** structured editor, conversational creation, master CV and version history.
-- **6.4 CV Tailoring and cover letters:** job comparison, truthful AI suggestions, review/approve, cover-letter drafts.
-- **6.5 Export and application linkage:** PDF/DOCX, private exports and selected CV version linked to application drafts.
-- **6.6 Acceptance:** RLS isolation, storage policy tests, malformed/oversized upload tests, export validation and Android device tests.
+- **5.CV-1 Data and private asset foundation:** migration, ownership policies, bucket configuration and schema tests.
+- **5.CV-2 CV profile and file handling:** gallery/camera selection, crop/preview, secure upload/download/delete, source CV import and profile image paths.
+- **5.CV-3 CV Creator:** structured editor, conversational creation, master CV and version history.
+- **5.CV-4 CV Tailoring and cover letters:** job comparison, truthful AI suggestions, review/approve, cover-letter drafts.
+- **5.CV-5 Export and application linkage:** PDF/DOCX, private exports and selected CV version linked to application drafts.
+- **5.CV-6 Acceptance:** RLS isolation, storage policy tests, malformed/oversized upload tests, export validation and Android device tests.
 
 The current branch contains the initial schema migration and the no-onboarding routing fix. The migration has not been applied to the hosted Supabase project, and the Storage bucket has not been created. Do not claim photo upload, AI CV generation, or exports are working until their end-to-end tests pass.
