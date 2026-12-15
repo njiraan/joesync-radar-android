@@ -217,7 +217,16 @@ fun CvWorkspacePanel(
                     ?: state.versions.firstOrNull { it.id == state.selectedVersionId }?.content
                 if (content == null) Text("Generate or select a CV version to preview it.")
                 else Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                    Text(content.toString(), modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Curriculum Vitae", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        CvDocumentExporter().formatContent("", content).forEach { line ->
+                            Text(
+                                line.text,
+                                style = if (line.heading) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+                                fontWeight = if (line.heading) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
                 }
                 OutlinedButton(onClick = { onNavigate("cv_editor") }, modifier = Modifier.fillMaxWidth()) { Text("Open CV editor") }
             }
