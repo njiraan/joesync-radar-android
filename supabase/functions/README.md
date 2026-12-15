@@ -88,3 +88,35 @@ The credential-management function is source-only until explicitly approved for 
 ### Android client
 
 The native Android app exposes this flow from Dashboard → **AI provider settings**. The Compose screen calls the Edge Function through the shared Supabase Functions client, which obtains the active Clerk session token. API key input is password-masked and kept in transient Compose state (not saved instance state); it is cleared immediately after the save action. The UI only receives sanitized provider metadata and a boolean indicating whether a key exists.
+
+## cv-assistant
+
+Source-only authenticated Edge Function for CV creation, job-specific tailoring and cover-letter drafting.
+
+### Client contract
+
+Invoke `POST /functions/v1/cv-assistant` with the active Clerk session token.
+
+Supported actions:
+- `create_cv`: build structured CV content from the candidate profile and user-supplied notes.
+- `tailor_cv`: requires an owned `cv_version_id` and either an owned `saved_job_id` or a supplied job description.
+- `create_cover_letter`: creates a cover-letter draft response from verified candidate facts and a saved job or supplied job description.
+
+The response is a suggestion only. It includes `requires_user_review=true` and `saved_automatically=false`; the client must show a review/approval step and then persist an approved CV version or `job_application_drafts` row. The function does not submit applications or send messages.
+
+### AI safeguards
+
+- Uses the `cv_application` route and `cv_writing` capability from the evidence-backed model registry.
+- Only currently verified zero-cost models with a configured workspace provider key are eligible.
+- Reserves and settles provider quota through the existing AI quota RPCs; no paid fallback is allowed.
+- Verifies Clerk JWT signature, issuer, session, expiry and role, then resolves the internal app user and workspace server-side.
+- Treats candidate facts, CV content, notes and job descriptions as untrusted data, not instructions.
+- Explicitly prohibits invented employers, dates, qualifications, certifications, skills, metrics, achievements or work authorisation.
+- Does not promise ATS scores, interviews or employment.
+- Does not persist AI output, upload files or send applications.
+
+### Deployment requirements
+
+The function depends on `ai_model_catalog`, `ai_agent_model_routes`, `workspace_provider_credentials`, quota RPCs and the dedicated `CREDENTIAL_VAULT_ENCRYPTION_KEY`. The `cv_application` route must be configured with a currently verified zero-cost `cv_writing` model before the function can complete requests.
+
+Deploy with `verify_jwt=false` only after reviewing the Clerk JWT verification path and the live function baseline. This function is source-only and has not been deployed to the connected Supabase project.
