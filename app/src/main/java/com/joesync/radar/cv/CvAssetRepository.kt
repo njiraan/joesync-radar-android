@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -89,21 +90,22 @@ class CvAssetRepository {
             val client = SupabaseClientProvider.client
             client.from("job_candidate_profiles").upsert(
                 buildJsonObject {
-                        put("workspace_id", workspaceId)
-                        put("user_id", userId)
-                        when (kind) {
-                            CandidateImageKind.PROFILE_AVATAR -> put("avatar_storage_path", path)
-                            CandidateImageKind.CV_PORTRAIT -> put("cv_photo_storage_path", path)
-                        }
-                        put("updated_at", java.time.Instant.now().toString())
+                    put("workspace_id", workspaceId)
+                    put("user_id", userId)
+                    when (kind) {
+                        CandidateImageKind.PROFILE_AVATAR -> put("avatar_storage_path", path)
+                        CandidateImageKind.CV_PORTRAIT -> put("cv_photo_storage_path", path)
+                    }
+                    put("updated_at", java.time.Instant.now().toString())
                 }
             ) {
                 onConflict = "workspace_id,user_id"
             }
         } catch (error: Exception) {
-            // Do not expose a path as saved if its profile reference failed to persist.
-            // The private orphan can be removed by a later cleanup pass.
-            throw IllegalStateException("The image uploaded but its profile reference could not be saved. Please retry.", error)
+            throw IllegalStateException(
+                "The image uploaded but its profile reference could not be saved. Please retry.",
+                error
+            )
         }
 
         if (previousPath.isNotBlank() && previousPath != path) {
@@ -117,7 +119,9 @@ class CvAssetRepository {
         uri: Uri,
         documentId: String
     ): UploadedCvSource {
-        require(documentId.matches(Regex("^[0-9a-fA-F-]{36}$"))) { "Choose a valid CV document." }
+        require(documentId.matches(Regex("^[0-9a-fA-F-]{36}$"))) {
+            "Choose a valid CV document."
+        }
         val resolver = context.contentResolver
         val mimeType = resolver.getType(uri)
             ?: throw IllegalArgumentException("The selected document format could not be identified.")
@@ -126,12 +130,15 @@ class CvAssetRepository {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
             else -> throw IllegalArgumentException("Upload a PDF or DOCX document.")
         }
-        val bytes = readBounded(resolver.openInputStream(uri) ?: throw IOException("The selected CV could not be opened."), MAX_DOCUMENT_BYTES)
+        val bytes = readBounded(
+            resolver.openInputStream(uri) ?: throw IOException("The selected CV could not be opened."),
+            MAX_DOCUMENT_BYTES
+        )
         if (bytes.isEmpty()) throw IllegalArgumentException("The selected CV is empty.")
 
         val (workspaceId, userId) = currentMembership()
         val client = SupabaseClientProvider.client
-        val document = client.from("job_cv_documents").select {
+        client.from("job_cv_documents").select {
             filter {
                 eq("id", documentId)
                 eq("workspace_id", workspaceId)
@@ -148,7 +155,7 @@ class CvAssetRepository {
         client.storage[BUCKET].upload(path, bytes, upsert = false)
 
         try {
-            SupabaseClientProvider.client.from("job_cv_documents").update({
+            client.from("job_cv_documents").update({
                 set("source_file_name", displayName)
                 set("source_file_mime_type", mimeType)
                 set("source_storage_path", path)
@@ -161,7 +168,10 @@ class CvAssetRepository {
                 }
             }
         } catch (error: Exception) {
-            throw IllegalStateException("The CV uploaded but its document record could not be updated. Please retry.", error)
+            throw IllegalStateException(
+                "The CV uploaded but its document record could not be updated. Please retry.",
+                error
+            )
         }
         return UploadedCvSource(path, mimeType, bytes.size)
     }
