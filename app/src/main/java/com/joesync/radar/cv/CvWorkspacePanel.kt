@@ -1,0 +1,271 @@
+package com.joesync.radar.cv
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun CvWorkspacePanel(
+    page: String,
+    state: CvWorkspaceUiState,
+    onBack: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onLoad: () -> Unit,
+    onTitleChange: (String) -> Unit,
+    onLabelChange: (String) -> Unit,
+    onNotesChange: (String) -> Unit,
+    onJobTitleChange: (String) -> Unit,
+    onCompanyChange: (String) -> Unit,
+    onJobDescriptionChange: (String) -> Unit,
+    onSelectDocument: (String) -> Unit,
+    onSelectVersion: (String) -> Unit,
+    onGenerateCv: () -> Unit,
+    onSaveVersion: () -> Unit,
+    onTailorCv: () -> Unit,
+    onGenerateLetter: () -> Unit,
+    onSaveLetter: () -> Unit
+) {
+    var selectedTemplate by rememberSaveable { mutableStateOf("Minimal") }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onBack) { Text("Back") }
+            TextButton(onClick = onLoad, enabled = !state.loading) { Text("Refresh") }
+        }
+        when (page) {
+            "cv_create" -> {
+                Text("Create your CV", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Tell the assistant about your real experience. It will draft a CV for you to review.")
+                CvField("CV name", state.cvTitle, onTitleChange)
+                CvField("Your background, experience, skills and achievements", state.notes, onNotesChange, multiline = true)
+                Button(onClick = onGenerateCv, enabled = !state.working && state.notes.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Text(if (state.working) "Creating your CV…" else "Generate CV draft")
+                }
+                GeneratedCvResult(state)
+                if (state.result?.cvContent != null) {
+                    CvField("Version name", state.versionLabel, onLabelChange)
+                    Button(onClick = onSaveVersion, enabled = !state.working, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (state.working) "Saving…" else "Save CV version")
+                    }
+                }
+            }
+            "cv_templates" -> {
+                Text("Choose a CV template", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Choose a layout for the document preview. Your content remains unchanged.")
+                listOf("Minimal", "Modern", "Executive", "Technical", "Creative").forEach { template ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selectedTemplate == template) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                        ),
+                        onClick = { selectedTemplate = template }
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(template, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                when (template) {
+                                    "Minimal" -> "Clean typography and compact spacing."
+                                    "Modern" -> "Contemporary headings and clear section hierarchy."
+                                    "Executive" -> "Leadership-focused, structured presentation."
+                                    "Technical" -> "Skills and technical experience take priority."
+                                    else -> "Expressive layout for creative portfolios."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Button(onClick = { onNavigate("cv_preview") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Preview $selectedTemplate template")
+                }
+            }
+            "cv_tailor" -> {
+                Text("Tailor your CV", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Select a saved CV version and provide the target listing. The assistant will explain every suggested change.")
+                if (state.versions.isEmpty()) {
+                    Text("Save a CV version first, then return here to tailor it.")
+                    OutlinedButton(onClick = { onNavigate("cv_create") }, modifier = Modifier.fillMaxWidth()) { Text("Create a CV first") }
+                } else {
+                    state.versions.forEach { version ->
+                        OutlinedButton(
+                            onClick = { onSelectVersion(version.id) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text((if (state.selectedVersionId == version.id) "✓ " else "") + version.label + " · v" + version.versionNumber)
+                        }
+                    }
+                }
+                CvField("Job title", state.jobTitle, onJobTitleChange)
+                CvField("Company", state.companyName, onCompanyChange)
+                CvField("Full job description", state.jobDescription, onJobDescriptionChange, multiline = true)
+                Button(
+                    onClick = onTailorCv,
+                    enabled = !state.working && state.selectedVersionId != null && state.jobDescription.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (state.working) "Tailoring…" else "Tailor CV to this role") }
+                GeneratedCvResult(state)
+                if (state.result?.action == "tailor_cv" && state.result.cvContent != null) {
+                    CvField("Version name", state.versionLabel, onLabelChange)
+                    Button(onClick = onSaveVersion, enabled = !state.working, modifier = Modifier.fillMaxWidth()) { Text("Save tailored version") }
+                    OutlinedButton(onClick = { onNavigate("cv_compare") }, modifier = Modifier.fillMaxWidth()) { Text("Review original vs tailored") }
+                }
+            }
+            "cv_compare" -> {
+                Text("Review CV changes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Review the AI's change summary before saving or using the tailored version.")
+                val changes = state.result?.changes.orEmpty()
+                if (changes.isEmpty()) Text("Generate a tailored CV to see the section-by-section comparison.")
+                changes.forEach { change ->
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(change.section, fontWeight = FontWeight.SemiBold)
+                            Text("Before: " + change.before, style = MaterialTheme.typography.bodySmall)
+                            Text("After: " + change.after, style = MaterialTheme.typography.bodySmall)
+                            Text(change.reason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Button(onClick = { onNavigate("cv_tailor") }, modifier = Modifier.fillMaxWidth()) { Text("Back to tailoring") }
+            }
+            "cover_letter" -> {
+                Text("Cover letter creator", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Generate an editable draft for a specific role. Nothing is sent automatically.")
+                CvField("Job title", state.jobTitle, onJobTitleChange)
+                CvField("Company", state.companyName, onCompanyChange)
+                CvField("Full job description", state.jobDescription, onJobDescriptionChange, multiline = true)
+                Button(
+                    onClick = onGenerateLetter,
+                    enabled = !state.working && state.jobDescription.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (state.working) "Writing draft…" else "Generate cover letter") }
+                state.coverLetter?.let { letter ->
+                    CvField("Subject", letter.subject, {}, readOnly = true)
+                    CvField("Editable draft preview", letter.body, {}, multiline = true, readOnly = true)
+                    Button(onClick = onSaveLetter, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.fillMaxWidth()) {
+                        Text("Save draft to documents")
+                    }
+                    Text("Saving requires a selected CV version. The draft is never sent.", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            "cv_editor" -> {
+                Text("CV editor", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Select a saved version to inspect its structured content. Use the AI tailoring workspace to create a reviewed new version.")
+                state.versions.forEach { version ->
+                    OutlinedButton(onClick = { onSelectVersion(version.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(version.label + " · v" + version.versionNumber)
+                    }
+                }
+                state.versions.firstOrNull { it.id == state.selectedVersionId }?.let { version ->
+                    Text(version.content.toString(), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            "cv_preview" -> {
+                Text("CV preview", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Template: $selectedTemplate")
+                val content = state.result?.cvContent
+                    ?: state.versions.firstOrNull { it.id == state.selectedVersionId }?.content
+                if (content == null) Text("Generate or select a CV version to preview it.")
+                else Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                    Text(content.toString(), modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(onClick = { onNavigate("cv_editor") }, modifier = Modifier.fillMaxWidth()) { Text("Open CV editor") }
+            }
+            "documents" -> {
+                Text("Saved documents", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Cover letters and application drafts are linked to saved opportunities and CV versions.")
+                Text("Open Applications to choose a saved opportunity and manage its application drafts.")
+                Button(onClick = { onNavigate("applications") }, modifier = Modifier.fillMaxWidth()) { Text("Open application tracker") }
+            }
+            else -> {
+                Text("My CVs", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Manage your master CV, tailored versions and supporting application documents.")
+                if (state.loading) CircularProgressIndicator()
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (state.documents.isEmpty() && !state.loading) {
+                    Text("No CVs saved yet. Create your first CV to get started.")
+                }
+                state.documents.forEach { document ->
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(document.title, fontWeight = FontWeight.SemiBold)
+                            Text(if (document.isMaster) "Master CV" else "CV document", style = MaterialTheme.typography.labelSmall)
+                            Text("Status: " + document.status, style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = { onSelectDocument(document.id); onNavigate("cv_editor") }) { Text("Open CV") }
+                        }
+                    }
+                }
+                Button(onClick = { onNavigate("cv_create") }, modifier = Modifier.fillMaxWidth()) { Text("Create a CV") }
+                OutlinedButton(onClick = { onNavigate("cv_templates") }, modifier = Modifier.fillMaxWidth()) { Text("Browse CV templates") }
+                OutlinedButton(onClick = { onNavigate("cv_tailor") }, modifier = Modifier.fillMaxWidth()) { Text("Tailor CV to a job") }
+                OutlinedButton(onClick = { onNavigate("cover_letter") }, modifier = Modifier.fillMaxWidth()) { Text("Create a cover letter") }
+                OutlinedButton(onClick = { onNavigate("documents") }, modifier = Modifier.fillMaxWidth()) { Text("Saved documents") }
+            }
+        }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    }
+}
+
+@Composable
+private fun GeneratedCvResult(state: CvWorkspaceUiState) {
+    state.result?.let { result ->
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("AI draft ready for review", fontWeight = FontWeight.SemiBold)
+                Text(result.summary, style = MaterialTheme.typography.bodySmall)
+                if (result.questions.isNotEmpty()) Text("Questions to complete: " + result.questions.joinToString(" · "))
+                if (result.matchedKeywords.isNotEmpty()) Text("Matched keywords: " + result.matchedKeywords.joinToString(", "))
+                if (result.missingRequirements.isNotEmpty()) Text("Missing requirements: " + result.missingRequirements.joinToString(", "))
+                Text("Provider: " + result.provider + " · Model: " + result.model, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+    if (state.working) CircularProgressIndicator()
+}
+
+@Composable
+private fun CvField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    multiline: Boolean = false,
+    readOnly: Boolean = false
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        readOnly = readOnly,
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth().then(if (multiline) Modifier.heightIn(min = 120.dp) else Modifier),
+        minLines = if (multiline) 3 else 1,
+        maxLines = if (multiline) 8 else 1
+    )
+}
