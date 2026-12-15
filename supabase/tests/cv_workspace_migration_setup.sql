@@ -1,4 +1,4 @@
--- Minimal PostgreSQL harness for the CV migration. This is not a replacement
+-- Minimal PostgreSQL harness for the CV migrations. This is not a replacement
 -- for testing against the deployed Supabase project; it verifies SQL syntax,
 -- ownership constraints, RLS and required Storage policy wiring in CI.
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -6,7 +6,9 @@ CREATE SCHEMA IF NOT EXISTS private;
 CREATE SCHEMA IF NOT EXISTS storage;
 
 CREATE OR REPLACE FUNCTION private.current_app_user_id()
-RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
+RETURNS uuid LANGUAGE sql STABLE AS $$
+  SELECT '11111111-1111-4111-8111-111111111111'::uuid
+$$;
 CREATE OR REPLACE FUNCTION public.is_workspace_member(uuid)
 RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
 CREATE OR REPLACE FUNCTION storage.foldername(object_name text)
