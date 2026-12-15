@@ -34,3 +34,15 @@ verify_jwt = false
 [functions.cv-assistant]
 # Clerk sessions are verified against Clerk's JWKS inside the function.
 verify_jwt = false
+
+# Private user assets: CV source files, exports, avatars and optional portraits.
+[storage.buckets.joesync-user-assets]
+public = false
+file_size_limit = "10MiB"
+allowed_mime_types = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]
