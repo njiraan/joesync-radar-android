@@ -14,6 +14,11 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.UUID
 
+private val SUPPORTED_SOURCE_MIME_TYPES = setOf(
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+)
+
 enum class CandidateImageKind(val filePrefix: String) {
     PROFILE_AVATAR("avatar"),
     CV_PORTRAIT("cv-portrait")
