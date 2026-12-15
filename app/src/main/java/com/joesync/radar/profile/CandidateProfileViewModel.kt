@@ -102,23 +102,6 @@ class CandidateProfileViewModel : ViewModel() {
         }
     }
 
-    private fun validate(snapshot: ProfileSnapshot): String? {
-        val profile = snapshot.profile
-        val preferences = snapshot.explicit
-        val min = profile.salaryMin.toDoubleOrNull()
-        val max = profile.salaryMax.toDoubleOrNull()
-        val prefMin = preferences.salaryMin.toDoubleOrNull()
-        val prefMax = preferences.salaryMax.toDoubleOrNull()
-        return when {
-            profile.salaryMin.isNotBlank() && min == null || profile.salaryMax.isNotBlank() && max == null -> "Enter valid numeric salary values."
-            min != null && max != null && max < min -> "Profile maximum salary must be at least the minimum."
-            preferences.salaryMin.isNotBlank() && prefMin == null || preferences.salaryMax.isNotBlank() && prefMax == null -> "Enter valid numeric preference salary values."
-            prefMin != null && prefMax != null && prefMax < prefMin -> "Preferred maximum salary must be at least the minimum."
-            profile.yearsExperience.isNotBlank() && (profile.yearsExperience.toDoubleOrNull()?.let { it >= 0 } != true) -> "Years of experience must be a non-negative number."
-            profile.experienceLevel !in setOf("entry_level", "junior", "mid_level", "senior", "executive", "unspecified") -> "Choose a supported experience level."
-            preferences.experienceLevel !in setOf("entry_level", "junior", "mid_level", "senior", "executive", "unspecified") -> "Choose a supported preferred experience level."
-            profile.salaryCurrency.length != 3 || preferences.salaryCurrency.length != 3 -> "Use a three-letter currency code, such as USD or NGN."
-            else -> null
-        }
-    }
+    private fun validate(snapshot: ProfileSnapshot): String? =
+        CandidateProfileValidator.validate(snapshot)
 }
