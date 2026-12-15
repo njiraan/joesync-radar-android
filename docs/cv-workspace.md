@@ -1,5 +1,12 @@
 # JoeSync CV Workspace — Phase 5 extension
 
+## Hosted deployment status — 15 December 2026
+
+- Applied migrations: `20261214010756_ai_model_registry_and_agent_routes`, `20261215103000_cv_workspace_and_private_assets`, and `20261215140000_cv_version_atomicity_and_immutability`.
+- Deployed Edge Functions: `ai-model-catalog`, `provider-credentials`, and `cv-assistant` (active).
+- Clerk Android package `com.joesync.radar` is registered in both development and production instances; production Native API is enabled.
+- The private `joesync-user-assets` bucket and required Edge Function secrets are still outstanding. Do not treat CV uploads or AI CV workflows as live until these are configured and smoke-tested.
+
 This document defines the CV and application-document feature set being added alongside the conversational job assistant. It is not a claim that the feature is already deployed or complete.
 
 ## User journeys
@@ -102,7 +109,7 @@ The CV assistant must:
 - **5.CV-5 Export and application linkage:** PDF/DOCX, private exports and selected CV version linked to application drafts.
 - **5.CV-6 Acceptance:** RLS isolation, storage policy tests, malformed/oversized upload tests, export validation and Android device tests.
 
-The Android source now includes a bounded local PDF/DOCX text extractor (`CvSourceTextExtractor`) and `CvAssetRepository.extractCvSourceText(...)` for reading a selected source CV before AI assistance. PDF extraction uses the Apache-2.0 PdfBox-Android 2.0.27.0 library; DOCX extraction reads only `word/document.xml`, disables XML document declarations, and caps expanded input. This is a parsing foundation, not yet a complete import/editor workflow. The migration has not been applied to the hosted Supabase project, and the Storage bucket has not been created. Do not claim photo upload, AI CV generation, or exports are working until their end-to-end tests pass.
+The Android source now includes a bounded local PDF/DOCX text extractor (`CvSourceTextExtractor`) and `CvAssetRepository.extractCvSourceText(...)` for reading a selected source CV before AI assistance. PDF extraction uses the Apache-2.0 PdfBox-Android 2.0.27.0 library; DOCX extraction reads only `word/document.xml`, disables XML document declarations, and caps expanded input. This is a parsing foundation, not yet a complete import/editor workflow. The AI model registry and CV workspace migrations have now been applied to the hosted JS-01 Supabase project. The private Storage bucket has not yet been created; uploads and persistent CV asset storage remain disabled until the bucket and Edge Function secrets are configured. Do not claim photo upload, AI CV generation, or exports are working until their end-to-end tests pass.
 
 
 ## Android implementation update
