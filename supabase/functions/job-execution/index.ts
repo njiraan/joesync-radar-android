@@ -514,6 +514,13 @@ export function collectionCompletionStatus(persistenceSucceeded:boolean):"collec
   // Keep succeeded runs retryable when dataset rows could not be persisted.
   return persistenceSucceeded ? "collected" : "succeeded";
 }
+
+export function shouldSettleApifyCost(providerStatus:string, terminalObservedAt:string|null, nowMs=Date.now()):boolean {
+  const terminal = ["SUCCEEDED","FAILED","ABORTED","TIMED-OUT"].includes(providerStatus.toUpperCase());
+  if (!terminal || !terminalObservedAt) return false;
+  const observedMs = Date.parse(terminalObservedAt);
+  return Number.isFinite(observedMs) && nowMs - observedMs >= 10_000;
+}
 function employment(item:any):string {
   const raw=String(pick(item,["employmentType","jobType","contractType","type"])??"").toLowerCase();
   if(raw.includes("full"))return "full_time";
@@ -575,9 +582,34 @@ async function collect(db:any,ctx:any,apifyToken:string){
     if(data.defaultDatasetId)update.dataset_id=data.defaultDatasetId;
     if(providerStatus==="FAILED"||providerStatus==="ABORTED"||providerStatus==="TIMED-OUT")update.error_message=str(data.statusMessage,1000)||providerStatus;
     await db.from("job_actor_runs").update(update).eq("id",run.id);
-    if(data.usageTotalUsd!==null && data.usageTotalUsd!==undefined && Number.isFinite(Number(data.usageTotalUsd)) && Number(data.usageTotalUsd)>=0){
-      const usage=Number(data.usageTotalUsd);
-      await db.rpc("settle_job_actor_run_cost",{p_run_id:run.id,p_actual_cost_usd:round4(usage),p_usage_details:data.usageUsd||{usageTotalUsd:usage}});
+    const terminalStatuses=["SUCCEEDED","FAILED","ABORTED","TIMED-OUT"];
+    const terminalObservedAt=typeof run.usage_details?.terminal_cost_observed_at==="string"
+      ? run.usage_details.terminal_cost_observed_at : null;
+    if(terminalStatuses.includes(providerStatus)){
+      if(!terminalObservedAt){
+        const priorDetails=run.usage_details&&typeof run.usage_details==="object"&&!Array.isArray(run.usage_details)
+          ? run.usage_details : {};
+        await db.from("job_actor_runs").update({
+          usage_details:{...priorDetails,terminal_cost_observed_at:new Date().toISOString()},
+          updated_at:new Date().toISOString(),
+        }).eq("id",run.id);
+      }else if(shouldSettleApifyCost(providerStatus,terminalObservedAt)){
+        if(data.usageTotalUsd!==null && data.usageTotalUsd!==undefined &&
+           Number.isFinite(Number(data.usageTotalUsd)) && Number(data.usageTotalUsd)>=0){
+          const usage=Number(data.usageTotalUsd);
+          const settlement=await db.rpc("settle_job_actor_run_cost",{
+            p_run_id:run.id,
+            p_actual_cost_usd:round4(usage),
+            p_usage_details:{...(data.usageUsd&&typeof data.usageUsd==="object"?data.usageUsd:{}),usageTotalUsd:usage},
+          });
+          if(settlement.error){
+            await db.from("job_actor_runs").update({
+              error_message:"Apify run finished, but final cost settlement failed. Reconcile this run before closing the spend ledger: "+str(settlement.error.message,400),
+              updated_at:new Date().toISOString(),
+            }).eq("id",run.id);
+          }
+        }
+      }
     }
     let inserted=0,received=0;
     if(providerStatus==="SUCCEEDED"&&str(data.defaultDatasetId||run.dataset_id,100)){
