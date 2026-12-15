@@ -53,5 +53,25 @@ BEGIN
   IF (SELECT source_version_id FROM public.job_cv_versions WHERE id = v_second) <> v_first THEN
     RAISE EXCEPTION 'CV version lineage was not preserved';
   END IF;
+
+  INSERT INTO public.job_application_drafts (
+    id, workspace_id, user_id, saved_job_id, cv_version_id,
+    draft_type, subject, body, generated_by
+  ) VALUES (
+    '44444444-4444-4444-8444-444444444444',
+    v_workspace, v_user, NULL, v_second,
+    'cover_letter', 'Application for role', 'Reviewed cover-letter draft', 'ai'
+  );
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.job_application_drafts
+     WHERE id = '44444444-4444-4444-8444-444444444444'
+       AND saved_job_id IS NULL
+       AND cv_version_id = v_second
+       AND draft_type = 'cover_letter'
+       AND status = 'draft'
+  ) THEN
+    RAISE EXCEPTION 'Standalone cover letter was not linked to its CV version';
+  END IF;
 END;
 $$;
