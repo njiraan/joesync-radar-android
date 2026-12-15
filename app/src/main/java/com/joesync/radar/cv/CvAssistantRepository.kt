@@ -47,6 +47,16 @@ class CvAssistantRepository {
             if (userNotes.isNotBlank()) put("user_notes", userNotes.trim().take(6000))
         })
 
+    suspend fun createCvFromSource(sourceCvText: String): CvAssistantResult {
+        val source = sourceCvText.trim()
+        require(source.isNotBlank()) { "The source CV contains no readable text." }
+        require(source.length <= 18000) { "The extracted CV is too long to import. Shorten the document and try again." }
+        return invoke(buildJsonObject {
+            put("action", "create_cv")
+            put("source_cv_text", source)
+        })
+    }
+
     suspend fun tailorCv(
         cvVersionId: String,
         savedJobId: String? = null,
