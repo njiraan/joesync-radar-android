@@ -124,11 +124,14 @@ The Android source now includes a bounded local PDF/DOCX text extractor (`CvSour
 
 - `CvSourceTextExtractor`: bounded local PDF/DOCX text extraction.
 - `CvDocumentExporter`: native selectable-text PDF generation and editable OOXML DOCX generation from the selected immutable `CvVersion`.
-- `CvExportService`: coordinates export generation, private version-linked upload, and saving a copy through the Android Storage Access Framework.
+- `CvExportService`: supports both local device export and optional private version-linked upload. Local export generates PDF/DOCX bytes without requiring the Supabase Storage bucket; the Android Storage Access Framework asks the user where to save the file.
 - `CvAssetRepository.saveCvExport`: validates file signatures and ownership, uploads under the private user-scoped export path, updates only the matching version's export-path column, and removes a newly uploaded object if the database update fails.
-- Instrumentation tests cover DOCX extraction, PDF signature output, DOCX package structure and XML escaping, and empty CV rejection.
+- `CvStructuredContentEditor`: edits personal details, summary, primitive-list sections, and repeatable experience, education, project and certification entries while retaining untouched JSON keys.
+- The CV editor now uses form fields instead of exposing raw JSON. Saving still creates a new immutable version.
+- The CV editor and preview expose PDF and DOCX export actions for the selected saved version. Device export uses Android's document-save dialog and does not require cloud storage.
+- Unit tests cover structured-content preservation and repeatable entries. Instrumentation tests cover DOCX extraction, PDF signature output, DOCX package structure and XML escaping, and empty CV rejection.
 
-These are backend/domain and file-generation foundations. The UI still needs to invoke the service and launch Android's document-save flow. The private Storage bucket and migrations remain unconfigured in the hosted Supabase project, so persistent upload is not yet production-ready. CI must pass before this work is considered verified.
+Persistent private cloud export archival remains gated on the private Storage bucket. The local device export path does not depend on that bucket. CI must pass before this work is considered verified; real-device acceptance remains outstanding.
 
 
 ## Source CV import workflow
