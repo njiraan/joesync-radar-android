@@ -2,6 +2,7 @@ package com.joesync.radar.cv
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.storage.from
@@ -70,6 +71,18 @@ class CvAssetRepository {
         if (bytes.isEmpty()) throw IllegalArgumentException("The selected image is empty.")
 
         val (workspaceId, userId) = currentMembership()
+        val column = when (kind) {
+            CandidateImageKind.PROFILE_AVATAR -> "avatar_storage_path"
+            CandidateImageKind.CV_PORTRAIT -> "cv_photo_storage_path"
+        }
+        val previousPath = SupabaseClientProvider.client.from("job_candidate_profiles").select {
+            filter {
+                eq("workspace_id", workspaceId)
+                eq("user_id", userId)
+            }
+            limit(1)
+        }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
+            ?.get(column)?.jsonPrimitive?.contentOrNull.orEmpty()
         val path = "$userId/profile/${kind.filePrefix}-${UUID.randomUUID()}.$extension"
         val bucket = SupabaseClientProvider.client.storage.from(BUCKET)
         bucket.upload(path, bytes) {
@@ -99,6 +112,9 @@ class CvAssetRepository {
             throw IllegalStateException("The image uploaded but its profile reference could not be saved. Please retry.", error)
         }
 
+        if (previousPath.isNotBlank() && previousPath != path) {
+            runCatching { bucket.delete(previousPath) }
+        }
         return UploadedCandidateImage(path, mimeType, bytes.size)
     }
 
@@ -120,14 +136,28 @@ class CvAssetRepository {
         if (bytes.isEmpty()) throw IllegalArgumentException("The selected CV is empty.")
 
         val (workspaceId, userId) = currentMembership()
+        val client = SupabaseClientProvider.client
+        val document = client.from("job_cv_documents").select {
+            filter {
+                eq("id", documentId)
+                eq("workspace_id", workspaceId)
+                eq("user_id", userId)
+            }
+            limit(1)
+        }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
+            ?: throw IllegalArgumentException("That CV document is not available in your account.")
+        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?.take(255)
+            ?: "uploaded-cv.$extension"
         val path = "$userId/cv/source/$documentId-${UUID.randomUUID()}.$extension"
-        SupabaseClientProvider.client.storage.from(BUCKET).upload(path, bytes) {
+        client.storage.from(BUCKET).upload(path, bytes) {
             upsert = false
         }
 
         try {
             SupabaseClientProvider.client.from("job_cv_documents").update({
-                set("source_file_name", "uploaded-cv.$extension")
+                set("source_file_name", displayName)
                 set("source_file_mime_type", mimeType)
                 set("source_storage_path", path)
                 set("updated_at", java.time.Instant.now().toString())
