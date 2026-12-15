@@ -382,7 +382,7 @@ internal fun JoeSyncRadarRoot(
             }
             when {
                 !state.initialized -> LoadingPanel()
-                state.signedIn && activePage in listOf("chat", "discover") -> JobChatPanel(
+                state.signedIn && onboardingState.completed && activePage in listOf("chat", "discover") -> JobChatPanel(
                     state = chatState,
                     onDraftChange = onUpdateChatDraft,
                     onSend = onSendChat,
