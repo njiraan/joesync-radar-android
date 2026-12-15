@@ -83,9 +83,7 @@ class CvAssetRepository {
             ?.get(column)?.jsonPrimitive?.contentOrNull.orEmpty()
         val path = "$userId/profile/${kind.filePrefix}-${UUID.randomUUID()}.$extension"
         val bucket = SupabaseClientProvider.client.storage[BUCKET]
-        bucket.upload(path, bytes) {
-            upsert = false
-        }
+        bucket.upload(path, bytes, upsert = false)
 
         try {
             val client = SupabaseClientProvider.client
@@ -147,9 +145,7 @@ class CvAssetRepository {
             ?.take(255)
             ?: "uploaded-cv.$extension"
         val path = "$userId/cv/source/$documentId-${UUID.randomUUID()}.$extension"
-        client.storage[BUCKET].upload(path, bytes) {
-            upsert = false
-        }
+        client.storage[BUCKET].upload(path, bytes, upsert = false)
 
         try {
             SupabaseClientProvider.client.from("job_cv_documents").update({
