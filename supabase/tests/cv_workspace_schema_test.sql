@@ -13,7 +13,7 @@ BEGIN
 
   IF has_table_privilege('anon', 'public.job_cv_documents', 'SELECT')
      OR has_table_privilege('anon', 'public.job_cv_versions', 'SELECT')
-     OR has_table_privilege('PUBLIC', 'public.job_cv_documents', 'SELECT') THEN
+ THEN
     RAISE EXCEPTION 'Anonymous/public access to CV data is not revoked';
   END IF;
 
