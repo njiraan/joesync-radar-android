@@ -1,5 +1,8 @@
 package com.joesync.radar.cv
 
+import android.content.Context
+import android.net.Uri
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -93,6 +96,36 @@ class CvWorkspaceViewModel : ViewModel() {
     }
 
     fun selectVersion(id: String) { _uiState.value = _uiState.value.copy(selectedVersionId = id) }
+
+    fun importSource(context: Context, uri: Uri) {
+        val request = generation
+        val title = _uiState.value.cvTitle
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(working = true, error = null, message = null)
+            try {
+                val imported = withContext(Dispatchers.IO) {
+                    CvSourceImportService().import(context, uri, title)
+                }
+                if (request == generation) {
+                    _uiState.value = _uiState.value.copy(
+                        working = false,
+                        selectedDocumentId = imported.documentId,
+                        selectedVersionId = imported.versionId,
+                        result = imported.assistantResult,
+                        message = "Your original CV is stored privately and an editable version has been created."
+                    )
+                    load()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == generation) _uiState.value = _uiState.value.copy(
+                    working = false,
+                    error = e.message ?: "Could not import this CV."
+                )
+            }
+        }
+    }
 
     fun generateCv() = runAssistant {
         assistant.createCv(_uiState.value.notes)
