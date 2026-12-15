@@ -5,7 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.storage.storage
+import io.github.jan.supabase.storage.Storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -83,8 +83,8 @@ class CvAssetRepository {
         }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
             ?.get(column)?.jsonPrimitive?.contentOrNull.orEmpty()
         val path = "$userId/profile/${kind.filePrefix}-${UUID.randomUUID()}.$extension"
-        val bucket = SupabaseClientProvider.client.storage[BUCKET]
-        bucket.upload(path, bytes, upsert = false)
+        val bucket = SupabaseClientProvider.client.pluginManager.getPlugin(Storage).from(BUCKET)
+        bucket.upload(path, bytes) { upsert = false }
 
         try {
             val client = SupabaseClientProvider.client
@@ -152,7 +152,7 @@ class CvAssetRepository {
             ?.take(255)
             ?: "uploaded-cv.$extension"
         val path = "$userId/cv/source/$documentId-${UUID.randomUUID()}.$extension"
-        client.storage[BUCKET].upload(path, bytes, upsert = false)
+        client.pluginManager.getPlugin(Storage).from(BUCKET).upload(path, bytes) { upsert = false }
 
         try {
             client.from("job_cv_documents").update({
@@ -203,7 +203,7 @@ class CvAssetRepository {
                 eq("user_id", userId)
             }
         }
-        client.storage[BUCKET].delete(oldPath)
+        client.pluginManager.getPlugin(Storage).from(BUCKET).delete(oldPath)
     }
 
     suspend fun downloadPrivateAsset(path: String): ByteArray {
@@ -211,7 +211,7 @@ class CvAssetRepository {
         require(path.startsWith("$userId/") && !path.contains("..")) {
             "This file does not belong to the signed-in account."
         }
-        return SupabaseClientProvider.client.storage[BUCKET].downloadAuthenticated(path)
+        return SupabaseClientProvider.client.pluginManager.getPlugin(Storage).from(BUCKET).downloadAuthenticated(path)
     }
 
     private suspend fun currentMembership(): Pair<String, String> {
