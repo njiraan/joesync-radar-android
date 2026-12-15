@@ -81,6 +81,9 @@ import com.joesync.radar.profile.CandidateProfileUiState
 import com.joesync.radar.profile.CandidateProfilePanel
 import com.joesync.radar.profile.CandidateProfileViewModel
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
+import com.joesync.radar.cv.CvWorkspaceViewModel
+import com.joesync.radar.cv.CvWorkspaceUiState
+import com.joesync.radar.cv.CvWorkspacePanel
 import com.joesync.radar.navigation.RadarBottomNavigation
 import com.joesync.radar.navigation.CvWorkspaceLanding
 
@@ -95,6 +98,7 @@ class MainActivity : ComponentActivity() {
     private val queryLibraryViewModel: QueryLibraryViewModel by viewModels()
     private val providerSettingsViewModel: ProviderSettingsViewModel by viewModels()
     private val candidateProfileViewModel: CandidateProfileViewModel by viewModels()
+    private val cvWorkspaceViewModel: CvWorkspaceViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,6 +115,7 @@ class MainActivity : ComponentActivity() {
             val queryLibraryState by queryLibraryViewModel.uiState.collectAsStateWithLifecycle()
             val providerSettingsState by providerSettingsViewModel.uiState.collectAsStateWithLifecycle()
             val candidateProfileState by candidateProfileViewModel.uiState.collectAsStateWithLifecycle()
+            val cvWorkspaceState by cvWorkspaceViewModel.uiState.collectAsStateWithLifecycle()
             var selectedSavedJob by remember { mutableStateOf<com.joesync.radar.chat.SavedJobOpportunity?>(null) }
             var activePage by rememberSaveable { mutableStateOf("chat") }
             var activeSessionUserId by remember { mutableStateOf<String?>(null) }
@@ -131,6 +136,7 @@ class MainActivity : ComponentActivity() {
                 queryLibraryViewModel.clearSession()
                 providerSettingsViewModel.clearSession()
                 candidateProfileViewModel.clearSession()
+                cvWorkspaceViewModel.clearSession()
                 selectedSavedJob = null
                 activePage = "chat"
                 activeSessionUserId = state.userId
@@ -154,6 +160,7 @@ class MainActivity : ComponentActivity() {
                 if (state.userId != null && activePage == "drafts") selectedSavedJob?.let(applicationDraftsViewModel::load)
                 if (state.userId != null && activePage == "queries") queryLibraryViewModel.load()
                 if (state.userId != null && activePage == "profile") candidateProfileViewModel.load()
+                if (state.userId != null && onboardingState.completed && (activePage == "cvs" || activePage.startsWith("cv_") || activePage == "documents")) cvWorkspaceViewModel.load()
             }
 
             JoeSyncRadarTheme(darkTheme = darkMode) {
@@ -168,6 +175,7 @@ class MainActivity : ComponentActivity() {
                     queryLibraryState = queryLibraryState,
                     providerSettingsState = providerSettingsState,
                     candidateProfileState = candidateProfileState,
+                    cvWorkspaceState = cvWorkspaceState,
                     selectedSavedJob = selectedSavedJob,
                     activePage = activePage,
                     darkMode = darkMode,
@@ -225,7 +233,21 @@ class MainActivity : ComponentActivity() {
                     onUpdateOnboardingForm = onboardingViewModel::updateForm,
                     onSaveOnboarding = onboardingViewModel::save,
                     onRetryOnboarding = onboardingViewModel::load,
-                    onNavigate = { route -> activePage = if (route == "discover") "chat" else if (route == "applications") "saved" else route }
+                    onNavigate = { route -> activePage = if (route == "discover") "chat" else if (route == "applications") "saved" else route },
+                    onCvTitleChange = cvWorkspaceViewModel::updateTitle,
+                    onCvLabelChange = cvWorkspaceViewModel::updateVersionLabel,
+                    onCvNotesChange = cvWorkspaceViewModel::updateNotes,
+                    onCvJobTitleChange = cvWorkspaceViewModel::updateJobTitle,
+                    onCvCompanyChange = cvWorkspaceViewModel::updateCompany,
+                    onCvJobDescriptionChange = cvWorkspaceViewModel::updateJobDescription,
+                    onCvSelectDocument = cvWorkspaceViewModel::selectDocument,
+                    onCvSelectVersion = cvWorkspaceViewModel::selectVersion,
+                    onCvGenerate = cvWorkspaceViewModel::generateCv,
+                    onCvSaveVersion = cvWorkspaceViewModel::saveGeneratedVersion,
+                    onCvTailor = cvWorkspaceViewModel::tailorCv,
+                    onCvGenerateLetter = cvWorkspaceViewModel::generateCoverLetter,
+                    onCvSaveLetter = cvWorkspaceViewModel::saveCoverLetter,
+                    onCvLoad = cvWorkspaceViewModel::load
                 )
             }
         }
@@ -244,6 +266,7 @@ internal fun JoeSyncRadarRoot(
     queryLibraryState: QueryLibraryUiState,
     providerSettingsState: ProviderSettingsUiState,
     candidateProfileState: CandidateProfileUiState,
+    cvWorkspaceState: CvWorkspaceUiState,
     selectedSavedJob: com.joesync.radar.chat.SavedJobOpportunity?,
     activePage: String,
     darkMode: Boolean,
@@ -301,7 +324,21 @@ internal fun JoeSyncRadarRoot(
     onUpdateOnboardingForm: (WorkspaceOnboardingForm) -> Unit,
     onSaveOnboarding: () -> Unit,
     onRetryOnboarding: () -> Unit,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    onCvTitleChange: (String) -> Unit,
+    onCvLabelChange: (String) -> Unit,
+    onCvNotesChange: (String) -> Unit,
+    onCvJobTitleChange: (String) -> Unit,
+    onCvCompanyChange: (String) -> Unit,
+    onCvJobDescriptionChange: (String) -> Unit,
+    onCvSelectDocument: (String) -> Unit,
+    onCvSelectVersion: (String) -> Unit,
+    onCvGenerate: () -> Unit,
+    onCvSaveVersion: () -> Unit,
+    onCvTailor: () -> Unit,
+    onCvGenerateLetter: () -> Unit,
+    onCvSaveLetter: () -> Unit,
+    onCvLoad: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -362,10 +399,25 @@ internal fun JoeSyncRadarRoot(
                     onOpenOverview = onOpenDashboard,
                     onOpenSources = onOpenSources
                 )
-                state.signedIn && onboardingState.completed && activePage == "cvs" -> CvWorkspaceLanding(
-                    onCreateCv = { onNavigate("cv_create") },
-                    onOpenDocuments = { onNavigate("documents") },
-                    onOpenApplications = { onNavigate("applications") }
+                state.signedIn && onboardingState.completed && (activePage == "cvs" || activePage.startsWith("cv_") || activePage == "documents") -> CvWorkspacePanel(
+                    page = activePage,
+                    state = cvWorkspaceState,
+                    onBack = { onNavigate("cvs") },
+                    onNavigate = onNavigate,
+                    onLoad = onCvLoad,
+                    onTitleChange = onCvTitleChange,
+                    onLabelChange = onCvLabelChange,
+                    onNotesChange = onCvNotesChange,
+                    onJobTitleChange = onCvJobTitleChange,
+                    onCompanyChange = onCvCompanyChange,
+                    onJobDescriptionChange = onCvJobDescriptionChange,
+                    onSelectDocument = onCvSelectDocument,
+                    onSelectVersion = onCvSelectVersion,
+                    onGenerateCv = onCvGenerate,
+                    onSaveVersion = onCvSaveVersion,
+                    onTailorCv = onCvTailor,
+                    onGenerateLetter = onCvGenerateLetter,
+                    onSaveLetter = onCvSaveLetter
                 )
                 state.signedIn && onboardingState.completed && activePage == "saved" -> SavedJobsPanel(
                     state = savedJobsState,
