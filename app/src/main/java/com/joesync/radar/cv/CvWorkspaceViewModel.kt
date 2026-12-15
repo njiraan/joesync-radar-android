@@ -49,14 +49,17 @@ class CvWorkspaceViewModel : ViewModel() {
             _uiState.value = _uiState.value.copy(loading = true, error = null)
             try {
                 val rows = withContext(Dispatchers.IO) { documents.loadDocuments() }
-                if (request == generation) _uiState.value = _uiState.value.copy(
-                    loading = false,
-                    documents = rows,
-                    selectedDocumentId = _uiState.value.selectedDocumentId?.takeIf { id -> rows.any { it.id == id } }
+                if (request == generation) {
+                    val selectedId = _uiState.value.selectedDocumentId?.takeIf { id -> rows.any { it.id == id } }
                         ?: rows.firstOrNull { it.isMaster }?.id
                         ?: rows.firstOrNull()?.id
-                )
-                _uiState.value.selectedDocumentId?.let(::selectDocument)
+                    _uiState.value = _uiState.value.copy(
+                        loading = false,
+                        documents = rows,
+                        selectedDocumentId = selectedId
+                    )
+                    selectedId?.let(::selectDocument)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
