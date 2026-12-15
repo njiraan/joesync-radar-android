@@ -211,3 +211,20 @@ Deno.test("excluded phrases are filtered when they appear inside a longer keywor
     throw new Error("An excluded phrase must be removed even when surrounded by other keyword text.");
   }
 });
+
+
+Deno.test("search plan preserves user-specified careers outside the default examples", () => {
+  const profile = buildCandidateJobContext({}, {});
+  const plan = normalizeJobSearchPlan({
+    job_categories: ["Instrumentation & Control Engineer", "Renewable Energy Technician", "Medical Records Specialist"],
+    keywords: ["PLC/SCADA", "SolidWorks", "AutoCAD Electrical"],
+  }, profile);
+
+  if (plan.job_categories.join("|") !==
+      "Instrumentation & Control Engineer|Renewable Energy Technician|Medical Records Specialist") {
+    throw new Error("The search planner must preserve user-specified careers instead of applying a fixed category allowlist.");
+  }
+  if (plan.keywords.join("|") !== "PLC/SCADA|SolidWorks|AutoCAD Electrical") {
+    throw new Error("The search planner must preserve user-provided technical keywords.");
+  }
+});
