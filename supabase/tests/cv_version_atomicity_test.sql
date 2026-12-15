@@ -6,8 +6,10 @@ DECLARE
   v_document uuid := '33333333-3333-4333-8333-333333333333';
   v_first uuid;
   v_second uuid;
+  v_direct uuid := '55555555-5555-4555-8555-555555555555';
   v_first_number integer;
   v_second_number integer;
+  v_direct_number integer;
 BEGIN
   IF NOT has_function_privilege('authenticated',
       'public.save_job_cv_version(uuid,uuid,text,jsonb,boolean,jsonb,uuid,boolean)', 'EXECUTE') THEN
@@ -52,6 +54,21 @@ BEGIN
   END IF;
   IF (SELECT source_version_id FROM public.job_cv_versions WHERE id = v_second) <> v_first THEN
     RAISE EXCEPTION 'CV version lineage was not preserved';
+  END IF;
+
+  -- Even a direct table insert cannot forge a version number or source lineage.
+  INSERT INTO public.job_cv_versions (
+    id, workspace_id, user_id, cv_document_id, version_number,
+    version_label, content
+  ) VALUES (
+    v_direct, v_workspace, v_user, v_document, 99,
+    'Direct insert', '{"personal":{"name":"Test Candidate"}}'::jsonb
+  );
+  SELECT version_number INTO v_direct_number
+    FROM public.job_cv_versions WHERE id = v_direct;
+  IF v_direct_number <> 3
+     OR (SELECT source_version_id FROM public.job_cv_versions WHERE id = v_direct) <> v_second THEN
+    RAISE EXCEPTION 'Direct insert bypassed enforced version sequencing';
   END IF;
 
   INSERT INTO public.job_application_drafts (
