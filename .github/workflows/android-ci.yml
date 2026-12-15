@@ -71,6 +71,14 @@ jobs:
           docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/migrations/20261214010756_ai_model_registry_and_agent_routes.sql
           docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/tests/ai_model_registry_schema_test.sql
 
+      - name: Verify CV workspace migration and private asset RLS
+        run: |
+          postgres_container="$(docker ps --filter ancestor=postgres:17 --format '{{.ID}}' | head -n 1)"
+          test -n "$postgres_container"
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/tests/cv_workspace_migration_setup.sql
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/migrations/20261215103000_cv_workspace_and_private_assets.sql
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/tests/cv_workspace_schema_test.sql
+
       - name: Type-check job assistant Edge Function
         run: deno check supabase/functions/job-assistant/index.ts
 
