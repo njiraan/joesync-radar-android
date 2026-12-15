@@ -340,7 +340,34 @@ private fun CvStructuredEditor(
                 multiline = true
             )
         } else {
-            Text("This section contains structured entries; edit each entry below.", style = MaterialTheme.typography.bodySmall)
+            values.forEachIndexed { index, item ->
+                if (item is JsonObject) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("$label ${index + 1}", fontWeight = FontWeight.SemiBold)
+                            item.forEach { (field, fieldValue) ->
+                                if (fieldValue is JsonPrimitive || fieldValue is JsonArray) {
+                                    CvField(
+                                        field.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                        CvStructuredContentEditor.displayValue(fieldValue),
+                                        { updated ->
+                                            onContentChange(CvStructuredContentEditor.updateObjectField(content, key, index, field, updated).toString())
+                                        },
+                                        multiline = field in setOf("details", "description")
+                                    )
+                                }
+                            }
+                            TextButton(onClick = {
+                                onContentChange(CvStructuredContentEditor.removeObject(content, key, index).toString())
+                            }) { Text("Remove entry") }
+                        }
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { onContentChange(CvStructuredContentEditor.addObject(content, key).toString()) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Add $label entry") }
         }
     }
 
