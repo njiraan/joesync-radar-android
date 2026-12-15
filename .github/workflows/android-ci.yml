@@ -88,6 +88,9 @@ jobs:
       - name: Type-check job qualification Edge Function
         run: deno check supabase/functions/job-qualification/index.ts
 
+      - name: Type-check CV assistant Edge Function
+        run: deno check supabase/functions/cv-assistant/index.ts
+
       - name: Type-check provider credential management Edge Function
         run: deno check supabase/functions/provider-credentials/index.ts
 
