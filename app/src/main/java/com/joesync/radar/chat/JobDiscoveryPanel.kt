@@ -154,11 +154,11 @@ fun JobDiscoveryPanel(
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (state.savedJobIds.containsKey(opportunity.id)) {
-                            androidx.compose.foundation.layout.Box {
+                            androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f)) {
                                 OutlinedButton(
                                     onClick = { stageMenuExpanded = true },
                                     enabled = opportunity.id !in state.busyOpportunityIds,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 ) { Text("Manage application") }
                                 DropdownMenu(
                                     expanded = stageMenuExpanded,
