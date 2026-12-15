@@ -55,7 +55,13 @@ The Storage RLS policy added by the migration restricts every operation in this 
 
 ### One-time Storage setup
 
-The current connected Supabase tools do not expose a Storage bucket creation action. Before enabling uploads, create the bucket in Supabase Dashboard → Storage → New bucket using the exact settings above. Do not make it public. The SQL migration adds the bucket-specific object policy but deliberately does not mutate Supabase's internal `storage.buckets` table.
+The bucket definition is now recorded in `supabase/config.toml` with the exact private visibility, 10 MiB limit and MIME allowlist above. To create it from a linked local repository, run:
+
+```bash
+supabase seed buckets --linked
+```
+
+Alternatively, create it in Supabase Dashboard → Storage → New bucket using the exact settings above. Do not make it public. The SQL migration adds the bucket-specific object policy but deliberately does not mutate Supabase's internal `storage.buckets` table.
 
 ## Data model
 
