@@ -131,7 +131,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = pg_catalog, public, private
-AS $
+AS $cv_version$
 DECLARE
   v_user_id uuid;
   v_document_id uuid;
@@ -175,7 +175,7 @@ BEGIN
   NEW.source_version_id := v_source_version_id;
   RETURN NEW;
 END;
-$;
+$cv_version$;
 
 DROP TRIGGER IF EXISTS job_cv_versions_enforce_sequence ON public.job_cv_versions;
 CREATE TRIGGER job_cv_versions_enforce_sequence
