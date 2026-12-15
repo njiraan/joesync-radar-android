@@ -72,8 +72,8 @@ class WorkspaceOnboardingViewModel : ViewModel() {
         loadJob = viewModelScope.launch {
             _uiState.value = WorkspaceOnboardingUiState(isLoading = true)
             try {
-                val loadedProfile = withContext(Dispatchers.IO) {
-                    // Keep first-time and returning accounts on the same secure provisioning path.
+                val resolvedWorkspaceId = withContext(Dispatchers.IO) {
+                    // Workspace provisioning is required for cloud features; career questions are optional.
                     SupabaseClientProvider.client.functions.invoke("clerk-account-bootstrap")
 
                     val memberships = SupabaseClientProvider.client
@@ -81,33 +81,16 @@ class WorkspaceOnboardingViewModel : ViewModel() {
                         .select()
                         .decodeList<JsonObject>()
 
-                    val id = memberships.firstOrNull()
+                    memberships.firstOrNull()
                         ?.get("workspace_id")?.jsonPrimitive?.contentOrNull
                         ?: throw IllegalStateException("No workspace is linked to this account.")
-
-                    val rows = SupabaseClientProvider.client
-                        .from("workspace_intelligence_profiles")
-                        .select {
-                            filter { eq("workspace_id", id) }
-                        }
-                        .decodeList<JsonObject>()
-
-                    val profile = rows.firstOrNull()
-                        ?: throw IllegalStateException("Your workspace profile could not be loaded. Refresh and try again.")
-                    id to profile
                 }
 
                 if (generation != sessionGeneration) return@launch
-                workspaceId = loadedProfile.first
-                val profile = loadedProfile.second
-                val completedAt = profile["onboarding_completed_at"]
-                    ?.jsonPrimitive?.contentOrNull
-
-                if (generation != sessionGeneration) return@launch
+                workspaceId = resolvedWorkspaceId
                 _uiState.value = WorkspaceOnboardingUiState(
                     isLoading = false,
-                    completed = !completedAt.isNullOrBlank(),
-                    form = profile.toForm()
+                    completed = true
                 )
             } catch (error: CancellationException) {
                 throw error
