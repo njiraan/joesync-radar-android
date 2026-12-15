@@ -564,12 +564,16 @@ async function collect(db:any,ctx:any,apifyToken:string){
   if(!apifyToken)throw new Error("APIFY_CREDENTIAL_NOT_AVAILABLE");
   const {data:runs,error:runError}=await db.from("job_actor_runs").select("*")
     .eq("workspace_id",ctx.workspaceId).eq("user_id",ctx.userId).eq("search_session_id",ctx.session.id)
-    .in("status",["ready","running","succeeded"]).order("created_at");
+    .in("status",["ready","running","succeeded","failed","aborted","timed_out"]).order("created_at");
   if(runError)throw new Error("RUN_LEDGER_LOAD_FAILED");
   const actorIds=[...new Set((runs||[]).map((r:any)=>r.actor_registry_id))];
   const {data:actors}=await db.from("apify_actor_registry").select("id,platform").in("id",actorIds.length?actorIds:["00000000-0000-0000-0000-000000000000"]);
   const results:any[]=[];
   for(const run of runs||[]){
+    if(["failed","aborted","timed_out"].includes(run.status)&&run.cost_settled_at){
+      results.push({run_id:run.id,status:run.status,cost_settled:true});
+      continue;
+    }
     if(!run.apify_run_id)continue;
     const poll=await apifyGet("https://api.apify.com/v2/actor-runs/"+encodeURIComponent(run.apify_run_id),apifyToken);
     if(!poll.ok){results.push({run_id:run.id,status:run.status,poll_error:"HTTP "+poll.status});continue;}
