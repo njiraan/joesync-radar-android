@@ -5,8 +5,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.storage.from as storageFrom
-import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -84,7 +82,7 @@ class CvAssetRepository {
         }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
             ?.get(column)?.jsonPrimitive?.contentOrNull.orEmpty()
         val path = "$userId/profile/${kind.filePrefix}-${UUID.randomUUID()}.$extension"
-        val bucket = SupabaseClientProvider.client.storage.storageFrom(BUCKET)
+        val bucket = SupabaseClientProvider.client.storage[BUCKET]
         bucket.upload(path, bytes) {
             upsert = false
         }
@@ -149,7 +147,7 @@ class CvAssetRepository {
             ?.take(255)
             ?: "uploaded-cv.$extension"
         val path = "$userId/cv/source/$documentId-${UUID.randomUUID()}.$extension"
-        client.storage.storageFrom(BUCKET).upload(path, bytes) {
+        client.storage[BUCKET].upload(path, bytes) {
             upsert = false
         }
 
@@ -199,7 +197,7 @@ class CvAssetRepository {
                 eq("user_id", userId)
             }
         }
-        client.storage.storageFrom(BUCKET).delete(oldPath)
+        client.storage[BUCKET].delete(oldPath)
     }
 
     suspend fun downloadPrivateAsset(path: String): ByteArray {
@@ -207,7 +205,7 @@ class CvAssetRepository {
         require(path.startsWith("$userId/") && !path.contains("..")) {
             "This file does not belong to the signed-in account."
         }
-        return SupabaseClientProvider.client.storage.storageFrom(BUCKET).downloadAuthenticated(path)
+        return SupabaseClientProvider.client.storage[BUCKET].downloadAuthenticated(path)
     }
 
     private suspend fun currentMembership(): Pair<String, String> {
