@@ -2,6 +2,7 @@ package com.joesync.radar.cv
 
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
