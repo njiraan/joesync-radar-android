@@ -1,4 +1,4 @@
-import { arrangement, buildInput, collectionCompletionStatus, isRemoteListing, resolveCountryRuns } from "./index.ts";
+import { arrangement, buildInput, collectionCompletionStatus, isRemoteListing, resolveCountryRuns, shouldSettleApifyCost } from "./index.ts";
 
 Deno.test("category-only job plans populate required free-text actor keywords", () => {
   const actor = {
@@ -236,5 +236,34 @@ Deno.test("dataset collection remains retryable when listing persistence fails",
 Deno.test("dataset collection is complete after successful listing persistence", () => {
   if (collectionCompletionStatus(true) !== "collected") {
     throw new Error("A run should be marked collected only after persistence succeeds.");
+  }
+});
+
+
+Deno.test("Apify cost is not settled while a run is still active", () => {
+  if (shouldSettleApifyCost("RUNNING", "2026-12-15T10:00:00.000Z", Date.parse("2026-12-15T10:01:00.000Z"))) {
+    throw new Error("Active runs must not settle a provisional cost.");
+  }
+});
+
+Deno.test("Apify cost waits for a second terminal observation after ten seconds", () => {
+  const observed = "2026-12-15T10:00:00.000Z";
+  if (shouldSettleApifyCost("SUCCEEDED", null, Date.parse("2026-12-15T10:01:00.000Z"))) {
+    throw new Error("A first terminal observation is required.");
+  }
+  if (shouldSettleApifyCost("SUCCEEDED", observed, Date.parse("2026-12-15T10:00:09.999Z"))) {
+    throw new Error("Preliminary terminal cost must not be settled before ten seconds.");
+  }
+  if (!shouldSettleApifyCost("SUCCEEDED", observed, Date.parse("2026-12-15T10:00:10.000Z"))) {
+    throw new Error("Stable terminal cost should be eligible after ten seconds.");
+  }
+});
+
+Deno.test("failed Apify runs also require stable terminal cost settlement", () => {
+  if (!shouldSettleApifyCost("FAILED", "2026-12-15T10:00:00.000Z", Date.parse("2026-12-15T10:00:10.000Z"))) {
+    throw new Error("Failed runs can still incur costs and must settle their final usage.");
+  }
+  if (shouldSettleApifyCost("TIMING-OUT", "2026-12-15T10:00:00.000Z", Date.parse("2026-12-15T10:01:00.000Z"))) {
+    throw new Error("TIMING-OUT is transitional, not terminal.");
   }
 });
