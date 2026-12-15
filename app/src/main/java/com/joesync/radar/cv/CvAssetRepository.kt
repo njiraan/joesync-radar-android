@@ -117,6 +117,38 @@ class CvAssetRepository {
         return UploadedCandidateImage(path, mimeType, bytes.size)
     }
 
+    /**
+     * Reads a selected source CV and extracts its text locally before the
+     * assistant uses it. No file bytes are sent to an AI provider by this method.
+     */
+    suspend fun extractCvSourceText(
+        context: Context,
+        uri: Uri
+    ): String {
+        val resolver = context.contentResolver
+        val mimeType = resolver.getType(uri)
+            ?: throw IllegalArgumentException("The selected document format could not be identified.")
+        require(mimeType in SUPPORTED_SOURCE_MIME_TYPES) {
+            "Upload a PDF or DOCX document."
+        }
+        val bytes = readBounded(
+            resolver.openInputStream(uri)
+                ?: throw IOException("The selected CV could not be opened."),
+            MAX_DOCUMENT_BYTES
+        )
+        require(bytes.isNotEmpty()) { "The selected CV is empty." }
+        val validSignature = when (mimeType) {
+            "application/pdf" -> bytes.matchesDocumentSignature("pdf")
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ->
+                bytes.matchesDocumentSignature("docx")
+            else -> false
+        }
+        require(validSignature) {
+            "The selected file does not contain a valid document signature."
+        }
+        return CvSourceTextExtractor(context).extract(mimeType, bytes)
+    }
+
     suspend fun uploadCvSource(
         context: Context,
         uri: Uri,
