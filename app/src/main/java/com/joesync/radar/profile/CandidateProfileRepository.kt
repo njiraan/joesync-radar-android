@@ -103,8 +103,10 @@ class CandidateProfileRepository {
                 put("salary_currency", snapshot.explicit.salaryCurrency.uppercase().take(3))
                 put("availability", profile.availability.trim())
                 put("resume_text", profile.resumeText.trim())
-                put("avatar_storage_path", profile.avatarStoragePath.ifBlank { null })
-                put("cv_photo_storage_path", profile.cvPhotoStoragePath.ifBlank { null })
+                if (profile.avatarStoragePath.isBlank()) put("avatar_storage_path", null as String?)
+                else put("avatar_storage_path", profile.avatarStoragePath)
+                if (profile.cvPhotoStoragePath.isBlank()) put("cv_photo_storage_path", null as String?)
+                else put("cv_photo_storage_path", profile.cvPhotoStoragePath)
                 put("updated_at", java.time.Instant.now().toString())
                 })
             }
