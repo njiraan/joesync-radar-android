@@ -48,8 +48,7 @@ fun RadarBottomNavigation(
     ) {
         destinations.forEach { (route, label, icon) ->
             NavigationBarItem(
-                selected = selectedRoute == route ||
-                    (route == "discover" && selectedRoute == "chat"),
+                selected = selectedRoute == route,
                 onClick = { onNavigate(route) },
                 icon = { androidx.compose.material3.Icon(icon, contentDescription = label) },
                 label = { Text(label, maxLines = 1) },
