@@ -213,8 +213,23 @@ fun CvWorkspacePanel(
             }
             "documents" -> {
                 Text("Saved documents", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Cover letters and application drafts are linked to saved opportunities and CV versions.")
-                Text("Open Applications to choose a saved opportunity and manage its application drafts.")
+                Text("Your private cover letters and application drafts.")
+                if (state.savedDrafts.isEmpty() && !state.loading) {
+                    Text("No saved application documents yet. Generate a cover letter or save a draft from an opportunity.")
+                }
+                state.savedDrafts.forEach { draft ->
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(draft.subject.ifBlank { draft.draftType.replace('_', ' ').replaceFirstChar { it.uppercase() } },
+                                fontWeight = FontWeight.SemiBold)
+                            Text(draft.draftType.replace('_', ' ').replaceFirstChar { it.uppercase() } + " · " + draft.status,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(draft.body, style = MaterialTheme.typography.bodySmall, maxLines = 5)
+                            draft.updatedAt?.let { Text("Updated: $it", style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
+                }
                 Button(onClick = { onNavigate("applications") }, modifier = Modifier.fillMaxWidth()) { Text("Open application tracker") }
             }
             else -> {
