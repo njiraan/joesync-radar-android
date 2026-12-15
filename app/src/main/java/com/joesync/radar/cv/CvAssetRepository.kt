@@ -31,6 +31,17 @@ data class UploadedCvSource(
     val sizeBytes: Int
 )
 
+enum class CvExportFormat(val extension: String, val mimeType: String) {
+    PDF("pdf", "application/pdf"),
+    DOCX("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+}
+
+data class UploadedCvExport(
+    val storagePath: String,
+    val format: CvExportFormat,
+    val sizeBytes: Int
+)
+
 /**
  * Uploads private candidate images through the Clerk-authenticated Supabase client.
  * The database stores object paths only; public URLs are never created.
@@ -214,6 +225,71 @@ class CvAssetRepository {
         return UploadedCvSource(path, mimeType, bytes.size)
     }
 
+    /**
+     * Stores a generated export privately and attaches its object path to the
+     * exact immutable CV version. A failed database update removes the new file.
+     */
+    suspend fun saveCvExport(
+        versionId: String,
+        format: CvExportFormat,
+        bytes: ByteArray
+    ): UploadedCvExport {
+        require(versionId.matches(Regex("^[0-9a-fA-F-]{36}$"))) {
+            "Choose a valid CV version."
+        }
+        require(bytes.isNotEmpty() && bytes.size <= MAX_DOCUMENT_BYTES) {
+            "Generated CV exports must be between 1 byte and 10 MB."
+        }
+        require(bytes.matchesExportSignature(format)) {
+            "The generated file does not match the selected export format."
+        }
+
+        val (workspaceId, userId) = currentMembership()
+        val client = SupabaseClientProvider.client
+        val version = client.from("job_cv_versions").select {
+            filter {
+                eq("id", versionId)
+                eq("workspace_id", workspaceId)
+                eq("user_id", userId)
+            }
+            limit(1)
+        }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
+            ?: throw IllegalArgumentException("That CV version is not available in your account.")
+
+        val column = when (format) {
+            CvExportFormat.PDF -> "pdf_storage_path"
+            CvExportFormat.DOCX -> "docx_storage_path"
+        }
+        val previousPath = version[column]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val extension = format.extension
+        val path = "$userId/cv/exports/$versionId-\${UUID.randomUUID()}.$extension"
+        val bucket = client.pluginManager.getPlugin(Storage).from(BUCKET)
+        bucket.upload(path, bytes) { upsert = false }
+
+        try {
+            client.from("job_cv_versions").update({
+                set(column, path)
+            }) {
+                filter {
+                    eq("id", versionId)
+                    eq("workspace_id", workspaceId)
+                    eq("user_id", userId)
+                }
+            }
+        } catch (error: Exception) {
+            runCatching { bucket.delete(path) }
+            throw IllegalStateException(
+                "The export uploaded but could not be linked to its CV version. Please retry.",
+                error
+            )
+        }
+
+        if (previousPath.isNotBlank() && previousPath != path) {
+            runCatching { bucket.delete(previousPath) }
+        }
+        return UploadedCvExport(path, format, bytes.size)
+    }
+
     suspend fun deleteCandidateImage(kind: CandidateImageKind) {
         val (workspaceId, userId) = currentMembership()
         val client = SupabaseClientProvider.client
@@ -305,6 +381,11 @@ private fun ByteArray.matchesImageSignature(mimeType: String): Boolean = when (m
             this[10] == 'B'.code.toByte() &&
             this[11] == 'P'.code.toByte()
     else -> false
+}
+
+private fun ByteArray.matchesExportSignature(format: CvExportFormat): Boolean = when (format) {
+    CvExportFormat.PDF -> matchesDocumentSignature("pdf")
+    CvExportFormat.DOCX -> matchesDocumentSignature("docx")
 }
 
 private fun ByteArray.matchesDocumentSignature(extension: String): Boolean = when (extension) {
