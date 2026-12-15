@@ -17,8 +17,8 @@ data class ImportedSourceCv(
  * Imports an existing CV without modifying the original file.
  *
  * The original document is uploaded first and retained if AI structuring
- * fails, allowing a later retry without losing the user's source material.
- * A version is only created after the assistant returns structured content.
+ * fails. A later retry re-downloads that private source file and creates a
+ * new immutable version on the same CV document.
  */
 class CvSourceImportService(
     private val assets: CvAssetRepository = CvAssetRepository(),
@@ -39,13 +39,42 @@ class CvSourceImportService(
 
         val documentId = cvs.createDocument(title.trim().take(160))
         val uploadedSource = assets.uploadCvSource(context, uri, documentId)
+        return structureAndSave(documentId, uploadedSource.storagePath, extractedText)
+    }
 
+    /**
+     * Retries AI structuring from the original private source file already
+     * attached to a CV document. It never asks the user to upload the file
+     * again and never replaces or deletes the original source asset.
+     */
+    suspend fun retry(context: Context, documentId: String): ImportedSourceCv {
+        require(documentId.isNotBlank()) { "Choose a CV document first." }
+        val document = cvs.loadDocuments().firstOrNull { it.id == documentId }
+            ?: throw IllegalArgumentException("That CV document is not available in your account.")
+        val sourcePath = document.sourceStoragePath
+            ?.takeIf(String::isNotBlank)
+            ?: throw IllegalStateException("This CV document has no stored source file to retry.")
+        val mimeType = document.sourceFileMimeType
+            ?.takeIf(String::isNotBlank)
+            ?: throw IllegalStateException("The original CV file type is missing. Upload the source file again.")
+
+        val sourceBytes = assets.downloadPrivateAsset(sourcePath)
+        val extractedText = CvSourceTextExtractor(context).extract(mimeType, sourceBytes)
+        require(extractedText.isNotBlank()) { "No readable CV text was found in the stored source file." }
+        return structureAndSave(documentId, sourcePath, extractedText)
+    }
+
+    private suspend fun structureAndSave(
+        documentId: String,
+        sourceStoragePath: String,
+        extractedText: String
+    ): ImportedSourceCv {
         val generated = try {
             assistant.createCvFromSource(extractedText)
         } catch (error: Exception) {
             throw IllegalStateException(
                 "The original CV is safely stored, but structuring did not finish. " +
-                    "Retry the import from this CV document.",
+                    "You can retry from this CV document.",
                 error
             )
         }
@@ -53,7 +82,7 @@ class CvSourceImportService(
         val content = generated.cvContent
             ?: throw IllegalStateException(
                 "The original CV is safely stored, but the assistant returned no structured CV. " +
-                    "Retry the import from this CV document."
+                    "You can retry from this CV document."
             )
         require(content.isNotEmpty()) {
             "The original CV is safely stored, but no editable CV details were produced."
@@ -76,7 +105,7 @@ class CvSourceImportService(
         return ImportedSourceCv(
             documentId = documentId,
             versionId = versionId,
-            sourceStoragePath = uploadedSource.storagePath,
+            sourceStoragePath = sourceStoragePath,
             assistantResult = generated
         )
     }
