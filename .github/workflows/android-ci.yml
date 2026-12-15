@@ -54,6 +54,9 @@ jobs:
       - name: Test deterministic candidate location eligibility
         run: deno test supabase/functions/job-qualification/location-eligibility_test.ts
 
+      - name: Test deterministic qualification outcome precedence
+        run: deno test supabase/functions/job-qualification/qualification-status_test.ts
+
       - name: Test free-only AI model routing
         run: deno test supabase/functions/_shared/model-registry_test.ts
 
