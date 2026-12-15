@@ -89,13 +89,13 @@ class CvRepository {
                 put("workspace_id", workspaceId)
                 put("user_id", userId)
                 put("title", cleanTitle)
-                set("is_master", false)
+                put("is_master", false)
                 put("status", "active")
                 sourceFileName?.let { put("source_file_name", it.take(255)) }
                 sourceFileMimeType?.let { put("source_file_mime_type", it) }
                 sourceStoragePath?.let { put("source_storage_path", it) }
                 put("created_at", Instant.now().toString())
-                set("updated_at", Instant.now().toString())
+                put("updated_at", Instant.now().toString())
             }
         )
         return id
@@ -157,7 +157,7 @@ class CvRepository {
         })
 
         client.from("job_cv_documents").update({
-            put("updated_at", Instant.now().toString())
+            set("updated_at", Instant.now().toString())
         }) {
             filter {
                 eq("id", documentId)
@@ -174,7 +174,7 @@ class CvRepository {
         val client = SupabaseClientProvider.client
         client.from("job_cv_documents").update({
             set("is_master", false)
-            put("updated_at", Instant.now().toString())
+            set("updated_at", Instant.now().toString())
         }) {
             filter {
                 eq("workspace_id", workspaceId)
@@ -184,7 +184,7 @@ class CvRepository {
         }
         client.from("job_cv_documents").update({
             set("is_master", true)
-            put("updated_at", Instant.now().toString())
+            set("updated_at", Instant.now().toString())
         }) {
             filter {
                 eq("id", documentId)
