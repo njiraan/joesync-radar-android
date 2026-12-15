@@ -100,10 +100,14 @@ class CvWorkspaceViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val rows = withContext(Dispatchers.IO) { documents.loadVersions(id) }
-                if (request == generation) _uiState.value = _uiState.value.copy(
-                    versions = rows,
-                    selectedVersionId = rows.firstOrNull()?.id
-                )
+                if (request == generation) {
+                    val selected = rows.firstOrNull()
+                    _uiState.value = _uiState.value.copy(
+                        versions = rows,
+                        selectedVersionId = selected?.id,
+                        editorContent = selected?.content?.toString().orEmpty()
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
