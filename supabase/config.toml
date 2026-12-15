@@ -15,7 +15,22 @@ verify_jwt = false
 # Supabase's gateway verifier only validates Supabase-issued JWTs.
 verify_jwt = false
 
+[functions.job-discovery]
+# Clerk JWTs are verified inside the function.
+verify_jwt = false
+
+[functions.job-execution]
+# Clerk JWTs are verified inside the function.
+verify_jwt = false
+
+[functions.job-qualification]
+# Clerk JWTs are verified inside the function.
+verify_jwt = false
+
 [functions.provider-credentials]
 # Clerk sessions are verified against Clerk's JWKS inside the function.
-# Disable Supabase JWT verification because these are not Supabase-issued JWTs.
+verify_jwt = false
+
+[functions.cv-assistant]
+# Clerk sessions are verified against Clerk's JWKS inside the function.
 verify_jwt = false
