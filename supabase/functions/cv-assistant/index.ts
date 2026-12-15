@@ -121,7 +121,7 @@ function parseOutput(raw: string, action: string): Record<string, unknown> {
   };
 }
 
-async function resolveAccount(db: ReturnType<typeof createClient>, clerkUserId: string) {
+async function resolveAccount(db: any, clerkUserId: string) {
   const { data: appUser, error: userError } = await db.from("app_users")
     .select("id").eq("clerk_user_id", clerkUserId).maybeSingle();
   if (userError || !appUser?.id) throw new Error("ACCOUNT_NOT_FOUND");
