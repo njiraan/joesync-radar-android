@@ -23,6 +23,15 @@ data class CvDocument(
     val updatedAt: String?
 )
 
+data class CvSavedDraft(
+    val id: String,
+    val draftType: String,
+    val subject: String,
+    val body: String,
+    val status: String,
+    val updatedAt: String?
+)
+
 data class CvVersion(
     val id: String,
     val documentId: String,
@@ -55,6 +64,29 @@ class CvRepository {
             order("updated_at", Order.DESCENDING)
             limit(50)
         }.decodeList<JsonObject>().mapNotNull(JsonObject::toCvDocumentOrNull)
+    }
+
+    suspend fun loadSavedDrafts(): List<CvSavedDraft> {
+        val (workspaceId, userId) = currentMembership()
+        return SupabaseClientProvider.client.from("job_application_drafts").select {
+            filter {
+                eq("workspace_id", workspaceId)
+                eq("user_id", userId)
+            }
+            order("updated_at", Order.DESCENDING)
+            limit(100)
+        }.decodeList<JsonObject>().mapNotNull { row ->
+            val id = row.stringValue("id")
+            val body = row.stringValue("body")
+            if (id.isBlank() || body.isBlank()) null else CvSavedDraft(
+                id = id,
+                draftType = row.stringValue("draft_type"),
+                subject = row.stringValue("subject"),
+                body = body,
+                status = row.stringValue("status"),
+                updatedAt = row.stringValue("updated_at").ifBlank { null }
+            )
+        }
     }
 
     suspend fun loadVersions(documentId: String): List<CvVersion> {
