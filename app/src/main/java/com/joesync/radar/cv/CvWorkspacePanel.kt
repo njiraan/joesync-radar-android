@@ -184,10 +184,10 @@ fun CvWorkspacePanel(
                 state.coverLetter?.let { letter ->
                     CvField("Subject", letter.subject, onLetterSubjectChange)
                     CvField("Editable draft", letter.body, onLetterBodyChange, multiline = true)
-                    Button(onClick = onSaveLetter, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onSaveLetter, enabled = !state.working && letter.body.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                         Text("Save draft to documents")
                     }
-                    Text("Saving requires a selected CV version. The draft is never sent.", style = MaterialTheme.typography.labelSmall)
+                    Text("You can save this as a standalone draft or link it to a CV version. Nothing is sent automatically.", style = MaterialTheme.typography.labelSmall)
                 }
             }
             "cv_editor" -> {
