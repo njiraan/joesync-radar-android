@@ -45,6 +45,8 @@ fun CvWorkspacePanel(
     onLetterBodyChange: (String) -> Unit,
     onSelectDocument: (String) -> Unit,
     onSelectVersion: (String) -> Unit,
+    onEditorContentChange: (String) -> Unit,
+    onSaveEditedVersion: () -> Unit,
     onImportSource: () -> Unit,
     onGenerateCv: () -> Unit,
     onSaveVersion: () -> Unit,
@@ -190,14 +192,22 @@ fun CvWorkspacePanel(
             }
             "cv_editor" -> {
                 Text("CV editor", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Select a saved version to inspect its structured content. Use the AI tailoring workspace to create a reviewed new version.")
+                Text("Edit the structured CV content. Saving creates a new immutable version; your earlier versions remain available.")
                 state.versions.forEach { version ->
                     OutlinedButton(onClick = { onSelectVersion(version.id) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(version.label + " · v" + version.versionNumber)
+                        Text((if (version.id == state.selectedVersionId) "Selected · " else "") + version.label + " · v" + version.versionNumber)
                     }
                 }
-                state.versions.firstOrNull { it.id == state.selectedVersionId }?.let { version ->
-                    Text(version.content.toString(), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = state.editorContent,
+                    onValueChange = onEditorContentChange,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp),
+                    label = { Text("Structured CV content (JSON)") },
+                    minLines = 10,
+                    maxLines = 24
+                )
+                Button(onClick = onSaveEditedVersion, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (state.working) "Saving…" else "Save as new CV version")
                 }
             }
             "cv_preview" -> {
