@@ -5,8 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.joesync.radar.data.SupabaseClientProvider
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.storage.from
-import kotlinx.serialization.json.buildJsonArray
+import io.github.jan.supabase.storage.from as storageFrom
+import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -84,7 +84,7 @@ class CvAssetRepository {
         }.decodeList<kotlinx.serialization.json.JsonObject>().firstOrNull()
             ?.get(column)?.jsonPrimitive?.contentOrNull.orEmpty()
         val path = "$userId/profile/${kind.filePrefix}-${UUID.randomUUID()}.$extension"
-        val bucket = SupabaseClientProvider.client.storage.from(BUCKET)
+        val bucket = SupabaseClientProvider.client.storage.storageFrom(BUCKET)
         bucket.upload(path, bytes) {
             upsert = false
         }
@@ -92,8 +92,7 @@ class CvAssetRepository {
         try {
             val client = SupabaseClientProvider.client
             client.from("job_candidate_profiles").upsert(
-                buildJsonArray {
-                    add(buildJsonObject {
+                buildJsonObject {
                         put("workspace_id", workspaceId)
                         put("user_id", userId)
                         when (kind) {
@@ -101,7 +100,6 @@ class CvAssetRepository {
                             CandidateImageKind.CV_PORTRAIT -> put("cv_photo_storage_path", path)
                         }
                         put("updated_at", java.time.Instant.now().toString())
-                    })
                 }
             ) {
                 onConflict = "workspace_id,user_id"
@@ -151,7 +149,7 @@ class CvAssetRepository {
             ?.take(255)
             ?: "uploaded-cv.$extension"
         val path = "$userId/cv/source/$documentId-${UUID.randomUUID()}.$extension"
-        client.storage.from(BUCKET).upload(path, bytes) {
+        client.storage.storageFrom(BUCKET).upload(path, bytes) {
             upsert = false
         }
 
@@ -201,7 +199,7 @@ class CvAssetRepository {
                 eq("user_id", userId)
             }
         }
-        client.storage.from(BUCKET).delete(oldPath)
+        client.storage.storageFrom(BUCKET).delete(oldPath)
     }
 
     suspend fun downloadPrivateAsset(path: String): ByteArray {
@@ -209,7 +207,7 @@ class CvAssetRepository {
         require(path.startsWith("$userId/") && !path.contains("..")) {
             "This file does not belong to the signed-in account."
         }
-        return SupabaseClientProvider.client.storage.from(BUCKET).downloadAuthenticated(path)
+        return SupabaseClientProvider.client.storage.storageFrom(BUCKET).downloadAuthenticated(path)
     }
 
     private suspend fun currentMembership(): Pair<String, String> {
