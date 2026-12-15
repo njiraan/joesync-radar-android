@@ -357,36 +357,38 @@ private fun CvStructuredEditor(
         Divider()
         Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         val entries = content[section] as? JsonArray ?: JsonArray(emptyList())
-        entries.forEachIndexed { index, item ->
-            if (item is JsonObject) {
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("$label ${index + 1}", fontWeight = FontWeight.SemiBold)
-                        item.forEach { (key, value) ->
-                            if (value is JsonPrimitive || value is JsonArray) {
-                                CvField(
-                                    key.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                                    CvStructuredContentEditor.displayValue(value),
-                                    { updated ->
-                                        onContentChange(CvStructuredContentEditor.updateObjectField(content, section, index, key, updated).toString())
-                                    },
-                                    multiline = key in setOf("description", "details", "highlights", "responsibilities", "technologies")
-                                )
+        if (entries.any { it is JsonObject }) {
+            entries.forEachIndexed { index, item ->
+                if (item is JsonObject) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("$label ${index + 1}", fontWeight = FontWeight.SemiBold)
+                            item.forEach { (key, value) ->
+                                if (value is JsonPrimitive || value is JsonArray) {
+                                    CvField(
+                                        key.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                        CvStructuredContentEditor.displayValue(value),
+                                        { updated ->
+                                            onContentChange(CvStructuredContentEditor.updateObjectField(content, section, index, key, updated).toString())
+                                        },
+                                        multiline = key in setOf("description", "details", "highlights", "responsibilities", "technologies")
+                                    )
+                                }
                             }
-                        }
-                        TextButton(onClick = { onContentChange(CvStructuredContentEditor.removeObject(content, section, index).toString()) }) {
-                            Text("Remove entry")
+                            TextButton(onClick = { onContentChange(CvStructuredContentEditor.removeObject(content, section, index).toString()) }) {
+                                Text("Remove entry")
+                            }
                         }
                     }
                 }
-            } else if (item is JsonPrimitive) {
-                CvField(
-                    "$label (one item per line)",
-                    CvStructuredContentEditor.displayValue(entries),
-                    { updated -> onContentChange(CvStructuredContentEditor.updatePrimitiveArray(content, section, updated).toString()) },
-                    multiline = true
-                )
             }
+        } else if (entries.isNotEmpty()) {
+            CvField(
+                "$label (one item per line)",
+                CvStructuredContentEditor.displayValue(entries),
+                { updated -> onContentChange(CvStructuredContentEditor.updatePrimitiveArray(content, section, updated).toString()) },
+                multiline = true
+            )
         }
         OutlinedButton(
             onClick = { onContentChange(CvStructuredContentEditor.addObject(content, section).toString()) },
