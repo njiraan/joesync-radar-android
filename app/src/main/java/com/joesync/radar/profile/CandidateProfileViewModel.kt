@@ -1,5 +1,10 @@
 package com.joesync.radar.profile
 
+import android.content.Context
+import android.net.Uri
+import com.joesync.radar.cv.CandidateImageKind
+import com.joesync.radar.cv.CvAssetRepository
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -77,6 +82,45 @@ class CandidateProfileViewModel : ViewModel() {
                 throw e
             } catch (_: Exception) {
                 if (current == generation) _uiState.value = _uiState.value.copy(saving = false, error = "Your profile could not be saved. Check required fields and try again.")
+            }
+        }
+    }
+
+    fun uploadProfileImage(context: Context, uri: Uri) =
+        uploadImage(context, uri, CandidateImageKind.PROFILE_AVATAR)
+
+    fun uploadCvPortrait(context: Context, uri: Uri) =
+        uploadImage(context, uri, CandidateImageKind.CV_PORTRAIT)
+
+    private fun uploadImage(context: Context, uri: Uri, kind: CandidateImageKind) {
+        val current = generation
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(saving = true, error = null, message = null)
+            try {
+                val uploaded = withContext(Dispatchers.IO) {
+                    CvAssetRepository().uploadCandidateImage(context, uri, kind)
+                }
+                if (current == generation) {
+                    val profile = _uiState.value.snapshot.profile
+                    val updated = when (kind) {
+                        CandidateImageKind.PROFILE_AVATAR -> profile.copy(avatarStoragePath = uploaded.storagePath)
+                        CandidateImageKind.CV_PORTRAIT -> profile.copy(cvPhotoStoragePath = uploaded.storagePath)
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        saving = false,
+                        snapshot = _uiState.value.snapshot.copy(profile = updated),
+                        message = if (kind == CandidateImageKind.PROFILE_AVATAR)
+                            "Profile photo uploaded to private storage."
+                        else "CV portrait uploaded to private storage."
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (current == generation) _uiState.value = _uiState.value.copy(
+                    saving = false,
+                    error = error.message ?: "The selected image could not be uploaded."
+                )
             }
         }
     }
