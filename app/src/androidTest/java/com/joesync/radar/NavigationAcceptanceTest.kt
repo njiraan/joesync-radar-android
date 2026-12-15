@@ -176,7 +176,6 @@ class NavigationAcceptanceTest {
         composeRule.onNodeWithText("Applications").assertExists()
 
         composeRule.onNodeWithText("Back to assistant").performClick()
-        composeRule.onNodeWithText("Back to AI job assistant").performClick()
         composeRule.onNodeWithText(preservedMessage).assertExists()
 
         composeRule.onNodeWithText(preservedMessage).assertExists()
