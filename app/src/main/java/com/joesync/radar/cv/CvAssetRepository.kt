@@ -7,6 +7,8 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.storage.from
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -100,8 +102,8 @@ class CvAssetRepository {
             .decodeList<kotlinx.serialization.json.JsonObject>()
         val row = rows.firstOrNull()
             ?: throw IllegalStateException("No workspace membership is available for this account.")
-        val workspaceId = row["workspace_id"]?.toString()?.trim('"').orEmpty()
-        val userId = row["user_id"]?.toString()?.trim('"').orEmpty()
+        val workspaceId = row["workspace_id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val userId = row["user_id"]?.jsonPrimitive?.contentOrNull.orEmpty()
         if (workspaceId.isBlank() || userId.isBlank()) {
             throw IllegalStateException("Your workspace membership could not be verified.")
         }
