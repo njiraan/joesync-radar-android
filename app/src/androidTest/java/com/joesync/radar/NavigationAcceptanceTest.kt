@@ -19,6 +19,7 @@ import com.joesync.radar.sources.SourceRegistryUiState
 import com.joesync.radar.queries.QueryLibraryUiState
 import com.joesync.radar.providers.ProviderSettingsUiState
 import com.joesync.radar.profile.CandidateProfileUiState
+import com.joesync.radar.cv.CvWorkspaceUiState
 import com.joesync.radar.ui.theme.JoeSyncRadarTheme
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +57,7 @@ class NavigationAcceptanceTest {
                     queryLibraryState = QueryLibraryUiState(),
                     providerSettingsState = ProviderSettingsUiState(),
                     candidateProfileState = CandidateProfileUiState(),
+                    cvWorkspaceState = CvWorkspaceUiState(),
                     selectedSavedJob = null,
                     activePage = activePage,
                     darkMode = true,
@@ -112,7 +114,29 @@ class NavigationAcceptanceTest {
                     onInspectLiveSchemas = {},
                     onUpdateOnboardingForm = {},
                     onSaveOnboarding = {},
-                    onRetryOnboarding = {}
+                    onRetryOnboarding = {},
+                    onNavigate = { activePage = it },
+                    onCvTitleChange = {},
+                    onCvLabelChange = {},
+                    onCvNotesChange = {},
+                    onCvJobTitleChange = {},
+                    onCvCompanyChange = {},
+                    onCvJobDescriptionChange = {},
+                    onCvLetterSubjectChange = {},
+                    onCvLetterBodyChange = {},
+                    onCvSelectDocument = {},
+                    onCvSelectVersion = {},
+                    onCvEditorContentChange = {},
+                    onCvSaveEditedVersion = {},
+                    onCvImportSource = {},
+                    onCvGenerate = {},
+                    onCvSaveVersion = {},
+                    onCvTailor = {},
+                    onCvGenerateLetter = {},
+                    onCvSaveLetter = {},
+                    onCvLoad = {},
+                    onUploadAvatar = {},
+                    onUploadCvPortrait = {}
                 )
             }
         }
