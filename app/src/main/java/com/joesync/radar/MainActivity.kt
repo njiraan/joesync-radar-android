@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
                 if (state.userId != null && activePage == "drafts") selectedSavedJob?.let(applicationDraftsViewModel::load)
                 if (state.userId != null && activePage == "queries") queryLibraryViewModel.load()
                 if (state.userId != null && activePage == "profile") candidateProfileViewModel.load()
+                if (state.userId != null && activePage == "providers") providerSettingsViewModel.load()
                 if (state.userId != null && onboardingState.completed && (activePage == "cvs" || activePage.startsWith("cv_") || activePage == "documents")) cvWorkspaceViewModel.load()
             }
 
@@ -398,8 +399,8 @@ internal fun JoeSyncRadarRoot(
                     }
                 )
                 .padding(
-                    horizontal = if (state.signedIn && activePage == "chat") 0.dp else 24.dp,
-                    vertical = if (state.signedIn && activePage == "chat") 0.dp else 20.dp
+                    horizontal = if (state.signedIn && activePage in listOf("chat", "discover")) 0.dp else 24.dp,
+                    vertical = if (state.signedIn && activePage in listOf("chat", "discover")) 0.dp else 20.dp
                 ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
