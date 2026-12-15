@@ -138,7 +138,9 @@ class NavigationAcceptanceTest {
                     onCvSaveLetter = {},
                     onCvLoad = {},
                     onUploadAvatar = {},
-                    onUploadCvPortrait = {}
+                    onUploadCvPortrait = {},
+                    onCvExportPdf = {},
+                    onCvExportDocx = {}
                 )
             }
         }
