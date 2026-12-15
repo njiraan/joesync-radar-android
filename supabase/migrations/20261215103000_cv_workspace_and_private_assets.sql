@@ -1,4 +1,4 @@
--- Phase 6.1: CV workspace, versioned CV content, and private user assets.
+-- Phase 5 CV extension: CV workspace, versioned CV content, and private user assets.
 -- Apply only after reviewing the matching private Storage bucket setup in docs/cv-workspace.md.
 
 ALTER TABLE public.job_candidate_profiles
