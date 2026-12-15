@@ -29,11 +29,11 @@ object CvStructuredContentEditor {
     }
 
     fun updateScalar(content: JsonObject, key: String, value: String): JsonObject =
-        content.toMutableMap().apply { put(key, JsonPrimitive(value)) }.let(::JsonObject)
+        content.toMutableMap().apply { put(key, JsonPrimitive(value)) }.let { JsonObject(it) }
 
     fun updatePrimitiveArray(content: JsonObject, key: String, value: String): JsonObject {
         val values = value.lines().map(String::trim).filter(String::isNotEmpty).map { JsonPrimitive(it) }
-        return content.toMutableMap().apply { put(key, JsonArray(values)) }.let(::JsonObject)
+        return content.toMutableMap().apply { put(key, JsonArray(values)) }.let { JsonObject(it) }
     }
 
     fun updateObjectField(content: JsonObject, section: String, index: Int, key: String, value: String): JsonObject {
@@ -41,12 +41,12 @@ object CvStructuredContentEditor {
         val original = items.getOrNull(index) as? JsonObject ?: return content
         val oldValue = original[key]
         val replacement: JsonElement = if (oldValue is JsonArray) {
-            JsonArray(value.lines().map(String::trim).filter(String::isNotEmpty).map(::JsonPrimitive))
+            JsonArray(value.lines().map(String::trim).filter(String::isNotEmpty).map { JsonPrimitive(it) })
         } else {
             JsonPrimitive(value)
         }
         items[index] = JsonObject(original.toMutableMap().apply { put(key, replacement) })
-        return content.toMutableMap().apply { put(section, JsonArray(items)) }.let(::JsonObject)
+        return content.toMutableMap().apply { put(section, JsonArray(items)) }.let { JsonObject(it) }
     }
 
     fun addObject(content: JsonObject, section: String): JsonObject {
@@ -80,13 +80,13 @@ object CvStructuredContentEditor {
             else -> return content
         }
         items.add(JsonObject(fields))
-        return content.toMutableMap().apply { put(section, JsonArray(items)) }.let(::JsonObject)
+        return content.toMutableMap().apply { put(section, JsonArray(items)) }.let { JsonObject(it) }
     }
 
     fun removeObject(content: JsonObject, section: String, index: Int): JsonObject {
         val items = (content[section] as? JsonArray)?.toMutableList() ?: return content
         if (index !in items.indices) return content
         items.removeAt(index)
-        return content.toMutableMap().apply { put(section, JsonArray(items)) }.let(::JsonObject)
+        return content.toMutableMap().apply { put(section, JsonArray(items)) }.let { JsonObject(it) }
     }
 }
