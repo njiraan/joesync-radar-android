@@ -111,6 +111,17 @@ REVOKE UPDATE, DELETE ON TABLE public.job_cv_versions FROM authenticated;
 GRANT UPDATE (pdf_storage_path, docx_storage_path)
   ON TABLE public.job_cv_versions TO authenticated;
 
+CREATE POLICY job_cv_versions_export_update_own
+  ON public.job_cv_versions FOR UPDATE TO authenticated
+  USING (
+    user_id = (SELECT private.current_app_user_id())
+    AND is_workspace_member(workspace_id)
+  )
+  WITH CHECK (
+    user_id = (SELECT private.current_app_user_id())
+    AND is_workspace_member(workspace_id)
+  );
+
 COMMENT ON FUNCTION public.save_job_cv_version(
   uuid, uuid, text, jsonb, boolean, jsonb, uuid, boolean
 ) IS
