@@ -51,6 +51,34 @@ class CvStructuredContentEditorTest {
     }
 
     @Test
+    fun addsAndEditsStructuredSkillAndLanguageEntries() {
+        val original = buildJsonObject {
+            put("skills", kotlinx.serialization.json.buildJsonArray {
+                add(buildJsonObject { put("name", "Kotlin"); put("details", "Android development") })
+            })
+            put("languages", kotlinx.serialization.json.buildJsonArray {
+                add(buildJsonObject { put("language", "English"); put("proficiency", "Fluent") })
+            })
+            put("custom_section", "keep this")
+        }
+
+        val edited = CvStructuredContentEditor.updateObjectField(original, "skills", 0, "details", "Kotlin and Compose")
+        val added = CvStructuredContentEditor.addObject(edited, "languages")
+        val updated = CvStructuredContentEditor.updateObjectField(added, "languages", 1, "language", "French")
+
+        assertEquals(
+            "Kotlin and Compose",
+            updated["skills"]!!.jsonArray.first().jsonObject["details"]!!.jsonPrimitive.content
+        )
+        assertEquals(2, updated["languages"]!!.jsonArray.size)
+        assertEquals(
+            "French",
+            updated["languages"]!!.jsonArray[1].jsonObject["language"]!!.jsonPrimitive.content
+        )
+        assertEquals("keep this", updated["custom_section"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun addsAndRemovesExperienceEntryWithoutChangingOtherSections() {
         val original = buildJsonObject { put("summary", "Original") }
         val added = CvStructuredContentEditor.addObject(original, "experience")
