@@ -114,3 +114,12 @@ The Android source now includes a bounded local PDF/DOCX text extractor (`CvSour
 - Instrumentation tests cover DOCX extraction, PDF signature output, DOCX package structure and XML escaping, and empty CV rejection.
 
 These are backend/domain and file-generation foundations. The UI still needs to invoke the service and launch Android's document-save flow. The private Storage bucket and migrations remain unconfigured in the hosted Supabase project, so persistent upload is not yet production-ready. CI must pass before this work is considered verified.
+
+
+## Source CV import workflow
+
+- `CvSourceImportService` orchestrates local PDF/DOCX text extraction, original-file upload to private Storage, AI structuring through the existing verified-free `cv_application` route, and creation of the first immutable CV version.
+- Original file bytes are retained unchanged in the private source-CV object; only extracted text (bounded to 18,000 characters) is sent to the authenticated CV assistant.
+- The source text is treated as untrusted evidence, not instructions. The model is explicitly told to preserve supported facts and leave uncertain or missing information for user review.
+- If AI structuring fails after the original upload, the source file remains attached to the CV document so it is not lost; no CV version is saved until a non-empty structured result is returned.
+- Import is a domain/service capability only. Screen wiring remains deferred until the Google Stitch design is supplied.
