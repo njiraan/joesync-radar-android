@@ -41,6 +41,8 @@ fun CvWorkspacePanel(
     onJobTitleChange: (String) -> Unit,
     onCompanyChange: (String) -> Unit,
     onJobDescriptionChange: (String) -> Unit,
+    onLetterSubjectChange: (String) -> Unit,
+    onLetterBodyChange: (String) -> Unit,
     onSelectDocument: (String) -> Unit,
     onSelectVersion: (String) -> Unit,
     onImportSource: () -> Unit,
@@ -178,8 +180,8 @@ fun CvWorkspacePanel(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (state.working) "Writing draft…" else "Generate cover letter") }
                 state.coverLetter?.let { letter ->
-                    CvField("Subject", letter.subject, {}, readOnly = true)
-                    CvField("Editable draft preview", letter.body, {}, multiline = true, readOnly = true)
+                    CvField("Subject", letter.subject, onLetterSubjectChange)
+                    CvField("Editable draft", letter.body, onLetterBodyChange, multiline = true)
                     Button(onClick = onSaveLetter, enabled = !state.working && state.selectedVersionId != null, modifier = Modifier.fillMaxWidth()) {
                         Text("Save draft to documents")
                     }
