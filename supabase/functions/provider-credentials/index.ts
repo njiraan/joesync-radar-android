@@ -172,7 +172,7 @@ Deno.serve(async (request: Request) => {
       : null;
     const freeConfirmed = Boolean(matchingFreeModel);
     const root = Deno.env.get("CREDENTIAL_VAULT_ENCRYPTION_KEY");
-    if (!root) return json({ error: "Credential encryption is not configured.", code: "CREDENTIAL_ENCRYPTION_NOT_CONFIGURED" }, 503);
+    if (!root || root.length < 32) return json({ error: "Credential encryption is not configured with a sufficiently strong server key.", code: "CREDENTIAL_ENCRYPTION_NOT_CONFIGURED" }, 503);
     const displayName = clean(body.display_name, 80) || PROVIDERS[providerId].name;
     if (displayName.length < 2) return json({ error: "Provider display name must contain at least two characters.", code: "INVALID_DISPLAY_NAME" }, 400);
     const encryptedKey = await encryptProviderCredential(apiKey, root);
