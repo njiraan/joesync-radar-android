@@ -666,15 +666,17 @@ async function collect(db:any,ctx:any,apifyToken:string){
   }
   const {count:found}=await db.from("job_listings").select("id",{count:"exact",head:true})
     .eq("workspace_id",ctx.workspaceId).eq("user_id",ctx.userId).eq("search_session_id",ctx.session.id);
-  const {data:allRuns}=await db.from("job_actor_runs").select("status,approval_id")
+  const {data:allRuns}=await db.from("job_actor_runs").select("status,approval_id,cost_settled_at")
     .eq("workspace_id",ctx.workspaceId).eq("user_id",ctx.userId).eq("search_session_id",ctx.session.id);
   if(!allRuns || allRuns.length===0){
     return {session_id:ctx.session.id,status:"not_started",results_found:found||0,run_results:results};
   }
   const statuses=(allRuns||[]).map((x:any)=>x.status);
-  const terminal=statuses.length>0&&statuses.every((s:string)=>["collected","failed","aborted","timed_out","submission_unknown"].includes(s));
+  const terminalStatuses=["collected","failed","aborted","timed_out","submission_unknown"];
+  const terminal=statuses.length>0&&statuses.every((s:string)=>terminalStatuses.includes(s));
   const succeeded=statuses.some((s:string)=>s==="collected");
   const failed=statuses.some((s:string)=>["failed","aborted","timed_out","submission_unknown"].includes(s));
+  const costSettlementPending=(allRuns||[]).filter((x:any)=>terminalStatuses.includes(x.status)&&!x.cost_settled_at).length;
   const sessionStatus=terminal?(succeeded?(failed?"partial":"completed"):"failed"):"searching";
   await db.from("job_search_sessions").update({
     results_found:found||0,status:sessionStatus,
@@ -683,14 +685,23 @@ async function collect(db:any,ctx:any,apifyToken:string){
   if(terminal){
     const approvalIds=[...new Set((allRuns||[]).map((x:any)=>x.approval_id))];
     for(const approvalId of approvalIds){
-      const {data:approvalRuns}=await db.from("job_actor_runs").select("status").eq("approval_id",approvalId);
-      const ss=(approvalRuns||[]).map((x:any)=>x.status);
-      if(ss.length&&ss.every((s:string)=>["collected","failed","aborted","timed_out","submission_unknown"].includes(s))){
-        await db.from("job_actor_approvals").update({status:ss.some((s:string)=>s==="collected")?"completed":"failed"}).eq("id",approvalId);
+      const {data:approvalRuns}=await db.from("job_actor_runs").select("status,cost_settled_at").eq("approval_id",approvalId);
+      const approvalTerminal=(approvalRuns||[]).length>0&&approvalRuns.every((x:any)=>terminalStatuses.includes(x.status));
+      const approvalCostsSettled=(approvalRuns||[]).every((x:any)=>Boolean(x.cost_settled_at));
+      if(approvalTerminal&&approvalCostsSettled){
+        await db.from("job_actor_approvals").update({
+          status:approvalRuns.some((x:any)=>x.status==="collected")?"completed":"failed"
+        }).eq("id",approvalId);
       }
     }
   }
-  return {session_id:ctx.session.id,status:sessionStatus,results_found:found||0,run_results:results};
+  return {
+    session_id:ctx.session.id,
+    status:sessionStatus,
+    results_found:found||0,
+    cost_settlement_pending:costSettlementPending,
+    run_results:results,
+  };
 }
 
 if (import.meta.main) Deno.serve(async(req:Request)=>{
