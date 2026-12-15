@@ -7,7 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.joesync.radar.auth.AuthUiState
 import com.joesync.radar.chat.ChatMessage
 import com.joesync.radar.chat.JobChatUiState
@@ -146,9 +148,10 @@ class NavigationAcceptanceTest {
         // Discover must be a real opportunity feed, not a second instance of chat.
         composeRule.onNodeWithText("Discover").performClick()
         composeRule.onNodeWithText("No live listings yet").assertExists()
-        composeRule.onNodeWithText("Ask JoeSync to search").performClick()
+        composeRule.onNodeWithText("Ask JoeSync to search").performScrollTo().performClick()
         composeRule.onNodeWithText(preservedMessage).assertExists()
 
+        composeRule.onNodeWithContentDescription("Open navigation menu").performClick()
         composeRule.onNodeWithText("Overview").performClick()
         composeRule.onNodeWithText("Your Radar").assertExists()
 
@@ -168,7 +171,7 @@ class NavigationAcceptanceTest {
         composeRule.onNodeWithText("Your Radar").assertExists()
 
         composeRule.onNodeWithText("My CVs").performClick()
-        composeRule.onNodeWithText("Create a cover letter").performClick()
+        composeRule.onNodeWithText("Create a cover letter").performScrollTo().performClick()
         composeRule.onNodeWithText("Cover letter creator").assertExists()
         composeRule.onNodeWithText("Generate cover letter").assertExists()
 
