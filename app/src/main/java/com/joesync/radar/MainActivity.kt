@@ -50,6 +50,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.clerk.api.Clerk
 import com.clerk.api.sso.OAuthProvider
 import com.joesync.radar.auth.AuthUiState
@@ -110,12 +112,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.data?.let(Clerk.auth::handle)
+        intent.data?.let { callbackUri ->
+            lifecycleScope.launch {
+                Clerk.auth.handle(callbackUri)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        intent?.data?.let(Clerk.auth::handle)
+        intent?.data?.let { callbackUri ->
+            lifecycleScope.launch {
+                Clerk.auth.handle(callbackUri)
+            }
+        }
         enableEdgeToEdge()
     
         setContent {
