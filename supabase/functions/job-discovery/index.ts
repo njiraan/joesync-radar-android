@@ -98,7 +98,12 @@ async function fetchActorMetadata(actorId: string, token: string) {
   try {
     const endpoint = "https://api.apify.com/v2/actors/" + encodeURIComponent(actorApiId(actorId));
     const response = await fetch(endpoint, {
-      headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+      headers: {
+        Authorization: "Bearer " + token,
+        Accept: "application/json",
+        "x-apify-integration-platform": "joesync-radar",
+        "x-apify-integration-origin": "apify-integration-development-skill",
+      },
       signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) return { status: "unreachable", http_status: response.status };
@@ -227,14 +232,33 @@ Deno.serve(async (req: Request) => {
       built.input &&
       typeof built.input === "object"
     ).slice(0, 20);
-    const checksById: Record<string, { metadata: any; schemaValidation: any }> = {};
+    const checksById: Record<string, { metadata: any; schemaValidation: any; countryValidations: Record<string, any> }> = {};
     if (apifyReady) {
       const checked = await Promise.all(validationTargets.map(async ({ actor, built }: any) => {
-        const [metadata, schemaValidation] = await Promise.all([
+        const countryPreviews = actor.input_schema?.fieldMapping?.countriesField &&
+          actor.apify_actor_id !== "panix/remote-jobs-scraper"
+          ? countries.map((country: string) => ({ country, ...makeInput(actor, plan, country) }))
+          : [];
+        const [metadata, schemaValidation, countryResults] = await Promise.all([
           fetchActorMetadata(actor.apify_actor_id, apifyToken!),
           validateActorInput(actor.apify_actor_id, built.input, apifyToken!),
+          Promise.all(countryPreviews.map(async (preview: any) => ({
+            country: preview.country,
+            validation: preview.missingRequired.length
+              ? { status: "invalid", error_type: "REQUIRED_INPUTS_MISSING" }
+              : await validateActorInput(actor.apify_actor_id, preview.input, apifyToken!),
+          }))),
         ]);
-        return { id: actor.id, metadata, schemaValidation };
+        const countryValidations = Object.fromEntries(countryResults.map((item: any) => [item.country, item.validation]));
+        const allCountryInputsValid = countryResults.every((item: any) => item.validation.status === "valid");
+        const aggregateValidation = schemaValidation.status === "valid" && allCountryInputsValid
+          ? schemaValidation
+          : {
+            ...schemaValidation,
+            status: schemaValidation.status === "valid" ? "invalid" : schemaValidation.status,
+            country_previews_valid: allCountryInputsValid,
+          };
+        return { id: actor.id, metadata, schemaValidation: aggregateValidation, countryValidations };
       }));
       for (const item of checked) checksById[item.id] = item;
     }
@@ -245,7 +269,11 @@ Deno.serve(async (req: Request) => {
       const schemaValidation = checks?.schemaValidation ?? { status: apifyReady ? "not_checked" : "token_missing" };
       const state = classify(actor, apifyReady, metadata, schemaValidation, built.missingRequired);
       const countryFilter = Boolean(actor.input_schema?.fieldMapping?.countriesField) && actor.apify_actor_id !== "panix/remote-jobs-scraper";
-      const countryInputs = countryFilter ? countries.map((country: string) => ({ country, ...makeInput(actor, plan, country) })) : [];
+      const countryInputs = countryFilter ? countries.map((country: string) => ({
+        country,
+        ...makeInput(actor, plan, country),
+        schema_validation: checks?.countryValidations?.[country] ?? { status: apifyReady ? "not_checked" : "token_missing" },
+      })) : [];
       return {
         actor_registry_id: actor.id,
         actor_name: actor.actor_name,
