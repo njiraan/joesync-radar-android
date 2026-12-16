@@ -61,8 +61,16 @@ function makeInput(actor: Record<string, any>, plan: Record<string, any>, countr
       : schema.countryFormat === "iso2" ? (code === "GB" ? "uk" : code.toLowerCase())
       : countryName(code);
     input[countryField] = fields[countryField].type === "string_array"
-      ? countries.map(c => schema.countryFormat === "country_name" ? countryName(c) : c.toLowerCase())
+      ? countries.map(c => schema.countryFormat === "country_name" ? countryName(c)
+        : schema.countryFormat === "iso2" ? (c.toUpperCase() === "GB" ? "uk" : c.toLowerCase())
+        : c)
       : value;
+  }
+  // Glassdoor exposes a location field and a dedicated remote-only switch.
+  // Search each requested country separately while retaining the remote-only filter.
+  if (actor.apify_actor_id === "valig/glassdoor-jobs-scraper" && fields.location && countries.length) {
+    input.location = countryName(countries[0]);
+    input.remoteWorkType = true;
   }
   for (const [field, value] of [["titles", categories.length ? categories : keywords], ["jobTypes", categories], ["workTypes", stringArray(plan.work_arrangements, 5)]] as const) {
     if (fields[field] && !input[field] && value.length) input[field] = value;
@@ -86,6 +94,9 @@ function classify(
   const blockers: string[] = [];
   if (!actor.is_enabled) blockers.push("Actor is disabled in the registry.");
   if (actor.config_validation_status !== "Valid") blockers.push("Registry input configuration is not validated.");
+  if (actor.apify_actor_id === "automation-lab/freelancer-jobs-scraper") {
+    blockers.push("This Actor has no remote-only filter; it cannot be used for remote-only discovery.");
+  }
   if (!["Free Tier Ready", "Tested - Pass"].includes(actor.test_status)) blockers.push("Actor has not passed a live test.");
   if (!apifyReady) blockers.push("APIFY_API_TOKEN is not configured in Supabase Edge Function secrets.");
   if (metadata?.status !== "reachable") blockers.push("Live Apify actor metadata has not been verified.");
@@ -235,8 +246,9 @@ Deno.serve(async (req: Request) => {
     const checksById: Record<string, { metadata: any; schemaValidation: any; countryValidations: Record<string, any> }> = {};
     if (apifyReady) {
       const checked = await Promise.all(validationTargets.map(async ({ actor, built }: any) => {
-        const countryPreviews = actor.input_schema?.fieldMapping?.countriesField &&
-          actor.apify_actor_id !== "panix/remote-jobs-scraper"
+        const supportsCountryPreview = Boolean(actor.input_schema?.fieldMapping?.countriesField) ||
+          actor.apify_actor_id === "valig/glassdoor-jobs-scraper";
+        const countryPreviews = supportsCountryPreview && actor.apify_actor_id !== "panix/remote-jobs-scraper"
           ? countries.map((country: string) => ({ country, ...makeInput(actor, plan, country) }))
           : [];
         const [metadata, schemaValidation, countryResults] = await Promise.all([
@@ -268,7 +280,9 @@ Deno.serve(async (req: Request) => {
       const metadata = checks?.metadata ?? { status: apifyReady ? "not_checked" : "token_missing" };
       const schemaValidation = checks?.schemaValidation ?? { status: apifyReady ? "not_checked" : "token_missing" };
       const state = classify(actor, apifyReady, metadata, schemaValidation, built.missingRequired);
-      const countryFilter = Boolean(actor.input_schema?.fieldMapping?.countriesField) && actor.apify_actor_id !== "panix/remote-jobs-scraper";
+      const countryFilter = (Boolean(actor.input_schema?.fieldMapping?.countriesField) ||
+        actor.apify_actor_id === "valig/glassdoor-jobs-scraper") &&
+        actor.apify_actor_id !== "panix/remote-jobs-scraper";
       const countryInputs = countryFilter ? countries.map((country: string) => ({
         country,
         ...makeInput(actor, plan, country),
