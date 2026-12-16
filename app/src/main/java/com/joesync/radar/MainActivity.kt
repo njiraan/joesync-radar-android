@@ -1,5 +1,6 @@
 package com.joesync.radar
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clerk.api.Clerk
 import com.clerk.api.sso.OAuthProvider
 import com.joesync.radar.auth.AuthUiState
 import com.joesync.radar.auth.AuthViewModel
@@ -105,9 +107,17 @@ class MainActivity : ComponentActivity() {
     private val candidateProfileViewModel: CandidateProfileViewModel by viewModels()
     private val cvWorkspaceViewModel: CvWorkspaceViewModel by viewModels()
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let(Clerk.auth::handle)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent?.data?.let(Clerk.auth::handle)
         enableEdgeToEdge()
+    
         setContent {
             var darkMode by rememberSaveable { mutableStateOf(false) }
             val context = LocalContext.current
