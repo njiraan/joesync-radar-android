@@ -104,8 +104,14 @@ export function buildInput(actor: Record<string,any>, plan: Record<string,any>, 
     input[countryField] = fields[countryField].type === "string_array"
       ? countries.map((c:string) => schema.countryFormat === "country_name" ? countryName(c) : (c === "GB" ? "uk" : c.toLowerCase()))
       : value;
-  } else if (actor.apify_actor_id === "valig/glassdoor-jobs-scraper" && fields.location && countries.length) {
-    input.location = "Remote, " + countryName(countries[0]);
+  }
+  // These are the only currently registered sources with an explicit,
+  // enforceable remote-only input in their registered schemas.
+  if (actor.apify_actor_id === "valig/glassdoor-jobs-scraper") {
+    if (fields.location && countries.length) input.location = "Remote, " + countryName(countries[0]);
+    if (fields.remoteWorkType) input.remoteWorkType = true;
+  } else if (actor.apify_actor_id === "valig/indeed-jobs-scraper") {
+    if (fields.location) input.location = "Remote";
   }
   const mappings: Array<[string,unknown[]]> = [
     ["titles",categories.length ? categories : keywords],
@@ -115,6 +121,9 @@ export function buildInput(actor: Record<string,any>, plan: Record<string,any>, 
   ];
   for (const [field,value] of mappings) {
     if (fields[field] && !input[field] && value.length) input[field] = value;
+  }
+  if (actor.apify_actor_id === "bebity/linkedin-jobs-scraper" && fields.workTypes) {
+    input.workTypes = ["Remote"];
   }
   if (actor.apify_actor_id === "apidojo/twitter-scraper-lite" && searchTerms.length) {
     input.searchTerms = searchTerms.slice(0,8).map(k => countries.length ? k + " " + countries.map(countryName).join(" OR ") : k);
@@ -269,6 +278,19 @@ async function validateSources(db:any,ctx:any,apifyToken:string,envName:string, 
     else if (plannedActorSpend > remaining) blockers.push("Remaining actor budget is below the maximum cost for all requested country runs.");
     if (countryPlan.missingTargetCountries) blockers.push("Target countries are required for this actor; refusing to use an actor default country.");
     if (countryPlan.unsupportedTargetCountries) blockers.push("Actor does not support any requested target country.");
+    if (!countryFilter) blockers.push("Actor cannot strictly filter the requested target countries.");
+    if (actor.apify_actor_id === "automation-lab/freelancer-jobs-scraper") {
+      blockers.push("Actor has no remote-only input; remote-only discovery cannot use it.");
+    } else if (actor.apify_actor_id === "valig/glassdoor-jobs-scraper" &&
+      !(actor.input_schema?.fields?.remoteWorkType && built.input.remoteWorkType === true)) {
+      blockers.push("Glassdoor remote-only filter is not enabled in the generated input.");
+    } else if (actor.apify_actor_id === "valig/indeed-jobs-scraper" &&
+      built.input.location !== "Remote") {
+      blockers.push("Indeed location must be explicitly set to Remote.");
+    } else if (actor.apify_actor_id === "bebity/linkedin-jobs-scraper" &&
+      (!Array.isArray(built.input.workTypes) || !built.input.workTypes.includes("Remote"))) {
+      blockers.push("LinkedIn workTypes must explicitly include Remote.");
+    }
     const countryScope = actor.apify_actor_id === "panix/remote-jobs-scraper"
       ? "Nigeria applicant eligibility; not a target-country filter"
       : countryFilter ? "one bounded run per supported requested country" : "actor cannot strictly filter target country; country must come from returned listing evidence";
