@@ -111,6 +111,33 @@ Deno.test("remote-only discovery rejects hybrid, onsite, and unknown arrangement
   }
 });
 
+Deno.test("Glassdoor, Indeed, and LinkedIn inputs enforce explicit remote-only filters", () => {
+  const glassdoor = buildInput({
+    apify_actor_id: "valig/glassdoor-jobs-scraper",
+    input_config: {},
+    input_schema: { fields: { location: { type: "string" }, remoteWorkType: { type: "boolean" } } },
+  }, { countries: ["US"] }, "US");
+  if (glassdoor.input.location !== "Remote, United States" || glassdoor.input.remoteWorkType !== true) {
+    throw new Error("Glassdoor must scope a remote-only search to the requested country.");
+  }
+
+  const indeed = buildInput({
+    apify_actor_id: "valig/indeed-jobs-scraper",
+    input_config: { location: "United States" },
+    input_schema: { fields: { location: { type: "string" } } },
+  }, { countries: ["US"] }, "US");
+  if (indeed.input.location !== "Remote") throw new Error("Indeed must use its explicit Remote location filter.");
+
+  const linkedIn = buildInput({
+    apify_actor_id: "bebity/linkedin-jobs-scraper",
+    input_config: {},
+    input_schema: { fields: { workTypes: { type: "string_array" } } },
+  }, { countries: ["US"] }, "US");
+  if (!Array.isArray(linkedIn.input.workTypes) || linkedIn.input.workTypes.join(",") !== "Remote") {
+    throw new Error("LinkedIn must explicitly request remote work types.");
+  }
+});
+
 Deno.test("Glassdoor country runs scope the remote location by country", () => {
   const actor = {
     apify_actor_id: "valig/glassdoor-jobs-scraper",
