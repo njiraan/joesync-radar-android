@@ -1,8 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
+import { verifyClerkSession as verifySharedClerkSession } from "../_shared/clerk-auth.ts";
 
 const CLERK_USER_ID = /^user_[A-Za-z0-9]+$/;
-const CLERK_SESSION_ID = /^sess_[A-Za-z0-9]+$/;
 const MAX_TOKEN_LENGTH = 8192;
 
 type ClerkProfile = {
@@ -83,43 +82,7 @@ function parseClerkProfile(value: unknown, expectedId: string): ClerkProfile {
 }
 
 async function verifyClerkSession(token: string): Promise<{ userId: string }> {
-  const issuer = Deno.env.get("CLERK_JWT_ISSUER")?.trim().replace(/\/$/, "");
-  const allowedParties = (Deno.env.get("CLERK_AUTHORIZED_PARTIES") ?? "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
-
-  if (!issuer || !issuer.startsWith("https://")) {
-    throw new Error("CLERK_AUTH_NOT_CONFIGURED");
-  }
-
-  const jwks = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`));
-  const { payload } = await jwtVerify(token, jwks, {
-    issuer,
-    clockTolerance: 0,
-  });
-
-  const now = Math.floor(Date.now() / 1000);
-  if (
-    typeof payload.sub !== "string" ||
-    !CLERK_USER_ID.test(payload.sub) ||
-    typeof payload.sid !== "string" ||
-    !CLERK_SESSION_ID.test(payload.sid) ||
-    payload.iss !== issuer ||
-    (payload.azp !== undefined &&
-      (typeof payload.azp !== "string" ||
-        allowedParties.length === 0 ||
-        !allowedParties.includes(payload.azp))) ||
-    typeof payload.exp !== "number" ||
-    payload.exp <= now ||
-    (typeof payload.nbf === "number" && payload.nbf > now) ||
-    payload.sts === "pending" ||
-    payload.role !== "authenticated"
-  ) {
-    throw new Error("CLERK_SESSION_INVALID");
-  }
-
-  return { userId: payload.sub };
+  return verifySharedClerkSession(token);
 }
 
 async function fetchVerifiedClerkProfile(userId: string): Promise<ClerkProfile> {

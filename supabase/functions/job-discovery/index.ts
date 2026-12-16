@@ -1,9 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { filterExcludedSearchTerms } from "../job-assistant/search-context.ts";
-import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
+import { verifyClerkSession } from "../_shared/clerk-auth.ts";
 
-const USER_ID = /^user_[A-Za-z0-9]+$/;
-const SESSION_ID = /^sess_[A-Za-z0-9]+$/;
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
@@ -34,24 +32,7 @@ function countryName(code: string): string {
 function actorApiId(value: string): string { return value.replace("/", "~"); }
 
 async function verifyClerk(token: string): Promise<string> {
-  const issuerValue = Deno.env.get("CLERK_JWT_ISSUER")?.trim() ?? "";
-  const issuer = issuerValue.endsWith("/") ? issuerValue.slice(0, -1) : issuerValue;
-  const parties = (Deno.env.get("CLERK_AUTHORIZED_PARTIES") ?? "").split(",").map(x => x.trim()).filter(Boolean);
-  if (!issuer.startsWith("https://")) throw new Error("CLERK_AUTH_NOT_CONFIGURED");
-  const jwks = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"));
-  const result = await jwtVerify(token, jwks, { issuer, clockTolerance: 0 });
-  const p = result.payload;
-  const now = Math.floor(Date.now() / 1000);
-  if (
-    typeof p.sub !== "string" || !USER_ID.test(p.sub) ||
-    typeof p.sid !== "string" || !SESSION_ID.test(p.sid) ||
-    p.iss !== issuer ||
-    (p.azp !== undefined && (typeof p.azp !== "string" || parties.length === 0 || !parties.includes(p.azp))) ||
-    typeof p.exp !== "number" || p.exp <= now ||
-    (typeof p.nbf === "number" && p.nbf > now) ||
-    p.sts === "pending" || p.role !== "authenticated"
-  ) throw new Error("CLERK_SESSION_INVALID");
-  return p.sub;
+  return (await verifyClerkSession(token)).userId;
 }
 function makeInput(actor: Record<string, any>, plan: Record<string, any>, countryOverride?: string) {
   const schema = actor.input_schema && typeof actor.input_schema === "object" ? actor.input_schema : {};

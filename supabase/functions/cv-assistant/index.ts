@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
+import { verifyClerkSession } from "../_shared/clerk-auth.ts";
 import {
   selectFreeModelCandidatesForTask,
   type AgentModelRoute,
@@ -10,8 +10,6 @@ import {
   encryptProviderCredential,
 } from "../_shared/provider-credential-vault.ts";
 
-const USER_ID = /^user_[A-Za-z0-9]+$/;
-const SESSION_ID = /^sess_[A-Za-z0-9]+$/;
 const RESERVED_TOKENS = 6000;
 const MAX_JOB_TEXT = 12000;
 
@@ -39,26 +37,7 @@ function clean(value: unknown, max: number): string {
 }
 
 async function verifyClerk(token: string): Promise<string> {
-  const issuerValue = Deno.env.get("CLERK_JWT_ISSUER")?.trim() ?? "";
-  const issuer = issuerValue.endsWith("/") ? issuerValue.slice(0, -1) : issuerValue;
-  const parties = (Deno.env.get("CLERK_AUTHORIZED_PARTIES") ?? "")
-    .split(",").map((value) => value.trim()).filter(Boolean);
-  if (!issuer.startsWith("https://")) throw new Error("CLERK_AUTH_NOT_CONFIGURED");
-  const jwks = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"));
-  const result = await jwtVerify(token, jwks, { issuer, clockTolerance: 0 });
-  const claims = result.payload;
-  const now = Math.floor(Date.now() / 1000);
-  if (
-    typeof claims.sub !== "string" || !USER_ID.test(claims.sub) ||
-    typeof claims.sid !== "string" || !SESSION_ID.test(claims.sid) ||
-    claims.iss !== issuer ||
-    (claims.azp !== undefined &&
-      (typeof claims.azp !== "string" || parties.length === 0 || !parties.includes(claims.azp))) ||
-    typeof claims.exp !== "number" || claims.exp <= now ||
-    (typeof claims.nbf === "number" && claims.nbf > now) ||
-    claims.sts === "pending" || claims.role !== "authenticated"
-  ) throw new Error("CLERK_SESSION_INVALID");
-  return claims.sub;
+  return (await verifyClerkSession(token)).userId;
 }
 
 function stringArray(value: unknown, maxItems = 20): string[] {
