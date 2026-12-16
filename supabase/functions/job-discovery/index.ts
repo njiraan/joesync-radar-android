@@ -76,13 +76,20 @@ function makeInput(actor: Record<string, any>, plan: Record<string, any>, countr
     .map(([key]) => key);
   return { input, missingRequired };
 }
-function classify(actor: Record<string, any>, apifyReady: boolean, metadata: any, missingRequired: string[]) {
+function classify(
+  actor: Record<string, any>,
+  apifyReady: boolean,
+  metadata: any,
+  schemaValidation: any,
+  missingRequired: string[],
+) {
   const blockers: string[] = [];
   if (!actor.is_enabled) blockers.push("Actor is disabled in the registry.");
   if (actor.config_validation_status !== "Valid") blockers.push("Registry input configuration is not validated.");
   if (!["Free Tier Ready", "Tested - Pass"].includes(actor.test_status)) blockers.push("Actor has not passed a live test.");
   if (!apifyReady) blockers.push("APIFY_API_TOKEN is not configured in Supabase Edge Function secrets.");
-  if (metadata?.status === "unreachable") blockers.push("Apify could not retrieve actor metadata; check token and actor access.");
+  if (metadata?.status !== "reachable") blockers.push("Live Apify actor metadata has not been verified.");
+  if (schemaValidation?.status !== "valid") blockers.push("The generated input preview has not passed live Apify schema validation.");
   if (missingRequired.length) blockers.push("Required actor inputs are missing: " + missingRequired.join(", "));
   if (Number(actor.max_run_cost_usd) <= 0 || Number(actor.max_actor_spend_usd) <= 0) blockers.push("Actor spend limits are zero or invalid.");
   return { readiness: blockers.length === 0 ? "ready_for_explicit_approval" : "blocked", blockers };
@@ -103,10 +110,43 @@ async function fetchActorMetadata(actorId: string, token: string) {
       title: str(data.title || data.name, 160),
       username: str(data.username, 100),
       example_input_available: Boolean(data.exampleRunInput?.body),
-      live_input_schema_status: "not_exposed_by_actor_metadata_endpoint",
     };
   } catch {
     return { status: "unreachable", error: "APIFY_METADATA_REQUEST_FAILED" };
+  }
+}
+
+// This endpoint validates a preview against the Actor's current input schema.
+// It does not start an Actor run and does not incur execution charges.
+async function validateActorInput(actorId: string, input: Record<string, unknown>, token: string) {
+  try {
+    const endpoint = "https://api.apify.com/v2/actors/" +
+      encodeURIComponent(actorApiId(actorId)) + "/validate-input";
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "x-apify-integration-platform": "joesync-radar",
+        "x-apify-integration-origin": "apify-integration-development-skill",
+      },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(12000),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (response.ok && body?.valid === true) {
+      return { status: "valid", checked_at: new Date().toISOString() };
+    }
+    const error = body?.error ?? {};
+    return {
+      status: response.status === 400 ? "invalid" : "unreachable",
+      http_status: response.status,
+      error_type: str(error.type, 80) || "APIFY_INPUT_VALIDATION_FAILED",
+      message: str(error.message, 240) || "Apify did not confirm that the input preview is valid.",
+    };
+  } catch {
+    return { status: "unreachable", error_type: "APIFY_INPUT_VALIDATION_REQUEST_FAILED" };
   }
 }
 
@@ -180,20 +220,30 @@ Deno.serve(async (req: Request) => {
       return rank(a) - rank(b) || String(a.actor_name).localeCompare(String(b.actor_name));
     });
     const inspect = orderedActors.map((actor: any) => ({ actor, built: makeInput(actor, plan) }));
-    const metadataTargets = inspect.filter(({ actor }: any) =>
-      actor.is_enabled || actor.apify_actor_id === "apidojo/twitter-scraper-lite"
-    ).slice(0, 8);
-    const metadataById: Record<string, any> = {};
+    const validationTargets = inspect.filter(({ actor, built }: any) =>
+      actor.is_enabled &&
+      actor.config_validation_status === "Valid" &&
+      built.missingRequired.length === 0 &&
+      built.input &&
+      typeof built.input === "object"
+    ).slice(0, 20);
+    const checksById: Record<string, { metadata: any; schemaValidation: any }> = {};
     if (apifyReady) {
-      const checked = await Promise.all(metadataTargets.map(async ({ actor }: any) => ({
-        id: actor.id, metadata: await fetchActorMetadata(actor.apify_actor_id, apifyToken!),
-      })));
-      for (const item of checked) metadataById[item.id] = item.metadata;
+      const checked = await Promise.all(validationTargets.map(async ({ actor, built }: any) => {
+        const [metadata, schemaValidation] = await Promise.all([
+          fetchActorMetadata(actor.apify_actor_id, apifyToken!),
+          validateActorInput(actor.apify_actor_id, built.input, apifyToken!),
+        ]);
+        return { id: actor.id, metadata, schemaValidation };
+      }));
+      for (const item of checked) checksById[item.id] = item;
     }
 
     const sources = inspect.map(({ actor, built }: any, index: number) => {
-      const metadata = metadataById[actor.id] ?? { status: apifyReady ? "not_checked" : "token_missing" };
-      const state = classify(actor, apifyReady, metadata, built.missingRequired);
+      const checks = checksById[actor.id];
+      const metadata = checks?.metadata ?? { status: apifyReady ? "not_checked" : "token_missing" };
+      const schemaValidation = checks?.schemaValidation ?? { status: apifyReady ? "not_checked" : "token_missing" };
+      const state = classify(actor, apifyReady, metadata, schemaValidation, built.missingRequired);
       const countryFilter = Boolean(actor.input_schema?.fieldMapping?.countriesField) && actor.apify_actor_id !== "panix/remote-jobs-scraper";
       const countryInputs = countryFilter ? countries.map((country: string) => ({ country, ...makeInput(actor, plan, country) })) : [];
       return {
@@ -208,6 +258,7 @@ Deno.serve(async (req: Request) => {
         readiness: state.readiness,
         blockers: state.blockers,
         metadata,
+        input_schema_validation: schemaValidation,
         country_filter_supported: countryFilter,
         country_scope: actor.apify_actor_id === "panix/remote-jobs-scraper" ? "Nigeria applicant eligibility; not a target-country filter" : countryFilter ? "separate input preview for each requested country" : "not_supported_by_actor",
         input_preview_by_country: countryInputs.length ? countryInputs : null,
@@ -238,7 +289,7 @@ Deno.serve(async (req: Request) => {
       apify_credential_source: envName,
       paid_execution_started: false,
       paid_execution_allowed: false,
-      note: "Database reads and optional GET-only Apify metadata checks only. No actor runs are started and no execution charges are incurred.",
+      note: "Database reads, Apify metadata GETs and input-schema validation POSTs only. No Actor runs are started and no execution charges are incurred.",
       sources,
     };
     const { error: updateError } = await db.from("job_search_sessions")
