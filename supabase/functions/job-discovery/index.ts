@@ -68,9 +68,13 @@ function makeInput(actor: Record<string, any>, plan: Record<string, any>, countr
   }
   // Glassdoor exposes a location field and a dedicated remote-only switch.
   // Search each requested country separately while retaining the remote-only filter.
-  if (actor.apify_actor_id === "valig/glassdoor-jobs-scraper" && fields.location && countries.length) {
-    input.location = countryName(countries[0]);
-    input.remoteWorkType = true;
+  if (actor.apify_actor_id === "valig/glassdoor-jobs-scraper") {
+    if (fields.location && countries.length) input.location = "Remote, " + countryName(countries[0]);
+    if (fields.remoteWorkType) input.remoteWorkType = true;
+  } else if (actor.apify_actor_id === "valig/indeed-jobs-scraper") {
+    if (fields.location) input.location = "Remote";
+  } else if (actor.apify_actor_id === "bebity/linkedin-jobs-scraper" && fields.workTypes) {
+    input.workTypes = ["Remote"];
   }
   for (const [field, value] of [["titles", categories.length ? categories : keywords], ["jobTypes", categories], ["workTypes", stringArray(plan.work_arrangements, 5)]] as const) {
     if (fields[field] && !input[field] && value.length) input[field] = value;
@@ -90,8 +94,9 @@ function classify(
   metadata: any,
   schemaValidation: any,
   missingRequired: string[],
+  scopeBlockers: string[] = [],
 ) {
-  const blockers: string[] = [];
+  const blockers: string[] = [...scopeBlockers];
   if (!actor.is_enabled) blockers.push("Actor is disabled in the registry.");
   if (actor.config_validation_status !== "Valid") blockers.push("Registry input configuration is not validated.");
   if (actor.apify_actor_id === "automation-lab/freelancer-jobs-scraper") {
@@ -279,10 +284,23 @@ Deno.serve(async (req: Request) => {
       const checks = checksById[actor.id];
       const metadata = checks?.metadata ?? { status: apifyReady ? "not_checked" : "token_missing" };
       const schemaValidation = checks?.schemaValidation ?? { status: apifyReady ? "not_checked" : "token_missing" };
-      const state = classify(actor, apifyReady, metadata, schemaValidation, built.missingRequired);
       const countryFilter = (Boolean(actor.input_schema?.fieldMapping?.countriesField) ||
         actor.apify_actor_id === "valig/glassdoor-jobs-scraper") &&
         actor.apify_actor_id !== "panix/remote-jobs-scraper";
+      const scopeBlockers: string[] = [];
+      if (!countryFilter) scopeBlockers.push("Actor cannot strictly filter the requested target countries.");
+      if (actor.apify_actor_id === "automation-lab/freelancer-jobs-scraper") {
+        scopeBlockers.push("Actor has no remote-only input; remote-only discovery cannot use it.");
+      } else if (actor.apify_actor_id === "valig/glassdoor-jobs-scraper" &&
+        !(actor.input_schema?.fields?.remoteWorkType && built.input.remoteWorkType === true)) {
+        scopeBlockers.push("Glassdoor remote-only filter is not enabled in the generated input.");
+      } else if (actor.apify_actor_id === "valig/indeed-jobs-scraper" && built.input.location !== "Remote") {
+        scopeBlockers.push("Indeed location must be explicitly set to Remote.");
+      } else if (actor.apify_actor_id === "bebity/linkedin-jobs-scraper" &&
+        (!Array.isArray(built.input.workTypes) || !built.input.workTypes.includes("Remote"))) {
+        scopeBlockers.push("LinkedIn workTypes must explicitly include Remote.");
+      }
+      const state = classify(actor, apifyReady, metadata, schemaValidation, built.missingRequired, scopeBlockers);
       const countryInputs = countryFilter ? countries.map((country: string) => ({
         country,
         ...makeInput(actor, plan, country),
