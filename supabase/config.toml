@@ -1,0 +1,53 @@
+project_id = "jnoqajstaozegoxuropz"
+
+# Local Supabase must trust the same Clerk development issuer used by the debug app.
+[auth.third_party.clerk]
+enabled = true
+domain = "lenient-bullfrog-1615.clerk.accounts.dev"
+
+[functions.clerk-account-bootstrap]
+# Clerk JWTs are verified against Clerk's JWKS inside the function.
+# Supabase's gateway verifier only validates Supabase-issued JWTs.
+verify_jwt = false
+
+[functions.ai-model-catalog]
+# Clerk JWTs are verified against Clerk's JWKS inside the function.
+# Supabase's gateway verifier only validates Supabase-issued JWTs.
+verify_jwt = false
+
+[functions.job-assistant]
+# Clerk JWTs are verified against Clerk's JWKS inside the function.
+# Supabase's gateway verifier only validates Supabase-issued JWTs.
+verify_jwt = false
+
+[functions.job-discovery]
+# Clerk JWTs are verified inside the function.
+verify_jwt = false
+
+[functions.job-execution]
+# Clerk JWTs are verified inside the function.
+verify_jwt = false
+
+[functions.job-qualification]
+# Clerk JWTs are verified inside the function.
+verify_jwt = false
+
+[functions.provider-credentials]
+# Clerk sessions are verified against Clerk's JWKS inside the function.
+verify_jwt = false
+
+[functions.cv-assistant]
+# Clerk sessions are verified against Clerk's JWKS inside the function.
+verify_jwt = false
+
+# Private user assets: CV source files, exports, avatars and optional portraits.
+[storage.buckets.joesync-user-assets]
+public = false
+file_size_limit = "10MiB"
+allowed_mime_types = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]

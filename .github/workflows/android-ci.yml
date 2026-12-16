@@ -1,0 +1,139 @@
+name: Android CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Backend checks, Android lint, unit and instrumentation compilation, and debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: joesync_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d joesync_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test Clerk session claim validation
+        run: deno test supabase/functions/_shared/clerk-auth_test.ts
+
+      - name: Test Supabase job execution input builder
+        run: deno test supabase/functions/job-execution/index_test.ts
+
+      - name: Test job assistant search context
+        run: deno test supabase/functions/job-assistant/search-context_test.ts
+
+      - name: Test deterministic candidate location eligibility
+        run: deno test supabase/functions/job-qualification/location-eligibility_test.ts
+
+      - name: Test deterministic qualification outcome precedence
+        run: deno test supabase/functions/job-qualification/qualification-status_test.ts
+
+      - name: Test free-only AI model routing
+        run: deno test supabase/functions/_shared/model-registry_test.ts
+
+      - name: Test sanitized model catalogue response
+        run: deno test supabase/functions/_shared/model-catalog-response_test.ts
+
+      - name: Test provider credential vault encryption
+        run: deno test supabase/functions/_shared/provider-credential-vault_test.ts
+
+      - name: Verify AI model registry migration and RLS
+        run: |
+          postgres_container="$(docker ps --filter ancestor=postgres:17 --format '{{.ID}}' | head -n 1)"
+          test -n "$postgres_container"
+          docker exec "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;"
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/migrations/20261214010756_ai_model_registry_and_agent_routes.sql
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/tests/ai_model_registry_schema_test.sql
+
+      - name: Verify CV workspace, atomic versioning, and private asset RLS
+        run: |
+          postgres_container="$(docker ps --filter ancestor=postgres:17 --format '{{.ID}}' | head -n 1)"
+          test -n "$postgres_container"
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/tests/cv_workspace_migration_setup.sql
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/migrations/20261215103000_cv_workspace_and_private_assets.sql
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/tests/cv_workspace_schema_test.sql
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/migrations/20261215140000_cv_version_atomicity_and_immutability.sql
+          docker exec -i "$postgres_container" psql -U postgres -d joesync_test -v ON_ERROR_STOP=1 < supabase/tests/cv_version_atomicity_test.sql
+
+      - name: Type-check job assistant Edge Function
+        run: deno check supabase/functions/job-assistant/index.ts
+
+      - name: Type-check authenticated model catalogue Edge Function
+        run: deno check supabase/functions/ai-model-catalog/index.ts
+
+      - name: Type-check Clerk account bootstrap Edge Function
+        run: deno check supabase/functions/clerk-account-bootstrap/index.ts
+
+      - name: Type-check job discovery Edge Function
+        run: deno check supabase/functions/job-discovery/index.ts
+
+      - name: Type-check job execution Edge Function
+        run: deno check supabase/functions/job-execution/index.ts
+
+      - name: Type-check job qualification Edge Function
+        run: deno check supabase/functions/job-qualification/index.ts
+
+      - name: Type-check CV assistant Edge Function
+        run: deno check supabase/functions/cv-assistant/index.ts
+
+      - name: Type-check provider credential management Edge Function
+        run: deno check supabase/functions/provider-credentials/index.ts
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 platforms;android-37.0 build-tools;36.0.0 build-tools;37.0.0
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Verify, test, and assemble
+        run: ./gradlew lintDebug testDebugUnitTest assembleDebug assembleDebugAndroidTest
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: joesync-radar-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
