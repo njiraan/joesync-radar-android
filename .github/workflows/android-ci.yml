@@ -45,6 +45,9 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Test Clerk session claim validation
+        run: deno test supabase/functions/_shared/clerk-auth_test.ts
+
       - name: Test Supabase job execution input builder
         run: deno test supabase/functions/job-execution/index_test.ts
 
@@ -89,6 +92,15 @@ jobs:
 
       - name: Type-check authenticated model catalogue Edge Function
         run: deno check supabase/functions/ai-model-catalog/index.ts
+
+      - name: Type-check Clerk account bootstrap Edge Function
+        run: deno check supabase/functions/clerk-account-bootstrap/index.ts
+
+      - name: Type-check job discovery Edge Function
+        run: deno check supabase/functions/job-discovery/index.ts
+
+      - name: Type-check job execution Edge Function
+        run: deno check supabase/functions/job-execution/index.ts
 
       - name: Type-check job qualification Edge Function
         run: deno check supabase/functions/job-qualification/index.ts
